@@ -17,6 +17,17 @@ Rectangle {
     // 输入：账户按钮显示的名字，目前使用默认值，后续可绑定登录用户。
     property string displayName: "读者"
     // 输出：只通知外层“想打开哪个页面”，本组件不操作 StackView。
+
+    // 导航菜单，默认使用读者端菜单
+    property var navigationItems: [
+        { key: "home", label: "平台首页" },
+        { key: "books", label: "图书大厅" },
+        { key: "favorites", label: "我的收藏" },
+        { key: "loans", label: "我的借阅" }
+    ]
+
+    // 是否显示账户操作菜单
+    property bool showAccountMenu: true
     signal pageRequested(string pageName)
     // 输出：profile / password / logout，由外层决定如何处理。
     signal accountRequested(string action)
@@ -44,13 +55,7 @@ Rectangle {
             spacing: 0
             // 遍历 model，每条数据创建一个 delegate 按钮。
             Repeater {
-                // key 是程序使用的页面标识，label 是界面上的中文文字。
-                model: [
-                    { key: "home", label: "平台首页" },
-                    { key: "books", label: "图书大厅" },
-                    { key: "favorites", label: "我的收藏" },
-                    { key: "loans", label: "我的借阅" }
-                ]
+                model: navigation.navigationItems
                 delegate: Button {
                     id: navButton
                     // 接收 Repeater 当前这条数据，如 { key: "books", label: "图书大厅" }。
@@ -91,6 +96,7 @@ Rectangle {
         Item { Layout.fillWidth: true }
         Button {
             id: accountButton
+            visible: navigation.showAccountMenu
             text: navigation.displayName + "  ▾"
             flat: true
             // popup() 打开菜单；y 属性把菜单放在账户按钮下方。
@@ -104,6 +110,13 @@ Rectangle {
                 MenuSeparator {}
                 MenuItem { text: "退出登录"; onTriggered: navigation.accountRequested("logout") }
             }
+        }
+        // 账户功能未接入时，仅显示当前身份
+        Label {
+            visible: !navigation.showAccountMenu
+            text: navigation.displayName
+            color: "#606266"
+            font.pixelSize: 14
         }
     }
     // 顶栏底部的一像素分割线。

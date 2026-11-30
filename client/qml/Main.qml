@@ -19,7 +19,7 @@ ApplicationWindow {
     // 登录尚未接入，默认预览读者端。
     // 开发时改成 "admin" 可预览管理端；后续由真实登录角色决定。
     // 这个属性只用于界面选择，权限仍需后端校验。
-    property string previewRole: "reader"
+    property string previewRole: "admin"
 
     Loader {
         anchors.fill: parent

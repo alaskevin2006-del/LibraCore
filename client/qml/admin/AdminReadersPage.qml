@@ -116,7 +116,13 @@ Page { // 独立读者管理页面，不直接访问数据库。
                 page.queryId = "" // 清除已完成编号。
                 page.loading = false // 停止加载动画。
                 if (!result.ok || result.status !== 200) { // HTTP 或网络失败。
-                    page.queryError = page.errorText(result) // 展示可理解的错误。
+                    // 列表请求的 404 不代表某个读者不存在。
+                    console.warn("[读者列表] GET /api/v1/readers HTTP", result.status, result.code, result.errorKind)
+                    if (result.status === 404) {
+                        page.queryError = "读者列表接口返回 HTTP 404，请核对接口路径、部署和权限。"
+                    } else {
+                        page.queryError = page.errorText(result) + "（HTTP " + result.status + "）"
+                    }
                     return // 不把失败当作空列表。
                 } // 请求失败分支结束。
                 if (!page.validList(result.body)) { // 检查业务响应结构。
