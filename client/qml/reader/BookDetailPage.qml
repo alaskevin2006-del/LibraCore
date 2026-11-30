@@ -6,6 +6,9 @@ import QtQuick.Layouts
 Page {
     id: detailPage
     property var book: ({})
+    property bool borrowed: false
+    property var favoriteStore: null
+    property string returnLabel: "图书大厅"
     signal backRequested()
     background: Rectangle { color: "#f5f6f8" }
 
@@ -31,7 +34,7 @@ Page {
             spacing: 20
 
             Button {
-                text: "← 返回图书大厅"
+                text: "← 返回" + detailPage.returnLabel
                 flat: true
                 onClicked: detailPage.backRequested()
             }
@@ -94,12 +97,58 @@ Page {
                         Label { text: "馆藏总量：" + detailPage.field(detailPage.book.total_copies) + "    可借数量：" + detailPage.field(detailPage.book.available_copies); Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#2999d5" }
                         RowLayout {
                             Button {
-                                text: "借阅（待接入）"
+                                id: borrowButton
+                                text: detailPage.borrowed ? "已借阅" : "借阅（待接入）"
+                                Layout.minimumWidth: 160
+                                Layout.maximumWidth: 160
+                                Layout.preferredWidth: 160
+                                Layout.minimumHeight: 40
+                                Layout.maximumHeight: 40
+                                Layout.preferredHeight: 40
+                                leftPadding: 20
+                                rightPadding: 20
+                                contentItem: Text {
+                                    text: borrowButton.text
+                                    font.pixelSize: 14
+                                    color: detailPage.borrowed ? "#2999d5" : "white"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: detailPage.borrowed ? "white" : borrowButton.down ? "#2186ba" : borrowButton.hovered ? "#3aa5de" : "#2999d5"
+                                    border.color: "#2999d5"
+                                    border.width: 1
+                                }
                                 onClicked: actionDialog.open()
                             }
                             Button {
-                                text: "收藏（待接入）"
-                                onClicked: actionDialog.open()
+                                id: favoriteButton
+                                readonly property bool collected: detailPage.favoriteStore !== null && detailPage.favoriteStore.contains(detailPage.book)
+                                Layout.minimumWidth: 160
+                                Layout.maximumWidth: 160
+                                Layout.preferredWidth: 160
+                                Layout.minimumHeight: 40
+                                Layout.maximumHeight: 40
+                                Layout.preferredHeight: 40
+                                leftPadding: 20
+                                rightPadding: 20
+                                contentItem: Text {
+                                    text: favoriteButton.text
+                                    font.pixelSize: 14
+                                    color: favoriteButton.collected ? "#2999d5" : "white"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: favoriteButton.collected ? "white" : favoriteButton.down ? "#2186ba" : favoriteButton.hovered ? "#3aa5de" : "#2999d5"
+                                    border.color: "#2999d5"
+                                    border.width: 1
+                                }
+                                text: detailPage.favoriteStore && detailPage.favoriteStore.contains(detailPage.book) ? "已收藏 · 取消收藏" : "加入收藏"
+                                enabled: detailPage.favoriteStore !== null && detailPage.book.id !== undefined && detailPage.book.id !== null
+                                onClicked: detailPage.favoriteStore.toggle(detailPage.book)
                             }
                         }
                     }
@@ -144,6 +193,6 @@ Page {
         title: "功能尚未接入"
         modal: true
         standardButtons: Dialog.Ok
-        Label { text: "当前只展示图书信息，借阅和收藏功能后续接入。" }
+        Label { text: "借阅功能尚未接入。" }
     }
 }

@@ -14,6 +14,25 @@ Page {
     // 当前已打开的主页面标识，传给导航栏以显示选中状态。
     // 默认 home 对应平台首页；它只是字符串，不会自己切换页面。
     property string currentPage: "home"
+
+    // 放在读者端外壳中，切换页面不会丢失；当前仅保存在本次运行内。
+    QtObject {
+        id: favoritesStore
+        property var books: []
+        function contains(book) {
+            return book && book.id !== undefined && books.some(item => String(item.id) === String(book.id))
+        }
+        function toggle(book) {
+            if (!book || book.id === undefined || book.id === null) return
+            if (contains(book)) {
+                books = books.filter(item => String(item.id) !== String(book.id))
+            } else {
+                let copy = {}
+                for (let key in book) copy[key] = book[key]
+                books = books.concat([copy])
+            }
+        }
+    }
     // 整个读者端内容区的浅灰背景。
     background: Rectangle { color: "#f5f6f8" }
 
@@ -24,7 +43,7 @@ Page {
         if (readerStack.busy)
             return
 
-        if (pageName !== "home" && pageName !== "books") {
+        if (pageName !== "home" && pageName !== "books" && pageName !== "favorites" && pageName !== "loans") {
             placeholderTitle.text = pageName === "favorites" ? "我的收藏" : "我的借阅"
             placeholderDialog.open()
             return
@@ -40,7 +59,7 @@ Page {
             return
 
         currentPage = pageName
-        readerStack.replace(pageName === "home" ? indexComponent : booksComponent)
+        readerStack.replace(pageName === "home" ? indexComponent : pageName === "books" ? booksComponent : pageName === "favorites" ? favoritesComponent : loansComponent)
     }
 
     // 接收首页公告数据，在首页上方增加一个详情页，不销毁原首页。
@@ -59,9 +78,9 @@ Page {
 
     // 增加详情页，保留原大厅的查询、分页和滚动状态。
     function openBook(book) {
-        if (readerStack.busy || currentPage !== "books" || readerStack.depth !== 1)
+        if (readerStack.busy || (currentPage !== "books" && currentPage !== "favorites") || readerStack.depth !== 1)
             return
-        readerStack.push(bookDetailComponent, { book: book })
+        readerStack.push(bookDetailComponent, { book: book, returnLabel: currentPage === "favorites" ? "我的收藏" : "图书大厅" })
     }
 
     // 从上到下排列：固定导航栏 → 剩余空间中的页面容器。
@@ -126,10 +145,22 @@ Page {
             background: Rectangle { color: "white"; radius: 12 }
         }
     }
+    Component {
+        id: favoritesComponent
+        MyFavoritesPage {
+            favoriteStore: favoritesStore
+            onBookRequested: function(book) { readerHome.openBook(book) }
+        }
+    }
+    Component {
+        id: loansComponent
+        MyLoansPage { }
+    }
     // 页面内容在 BookDetailPage 中绘制，这里只管理返回。
     Component {
         id: bookDetailComponent
         BookDetailPage {
+            favoriteStore: favoritesStore
             onBackRequested: {
                 if (!readerStack.busy && readerStack.depth > 1)
                     readerStack.pop()
