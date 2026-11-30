@@ -1,6 +1,3 @@
-// 让 delegate 等内部组件能够明确访问外层的 navigation ID。
-pragma ComponentBehavior: Bound
-
 import QtQuick          // Rectangle、Item、Text 等基础界面类型
 import QtQuick.Controls // Button、Menu、MenuItem 等交互控件
 import QtQuick.Layouts  // RowLayout 和 Layout 布局属性
@@ -42,49 +39,40 @@ Rectangle {
         RowLayout {
             Layout.fillHeight: true
             spacing: 0
-            // 遍历 model，每条数据创建一个 delegate 按钮。
-            Repeater {
-                // key 是程序使用的页面标识，label 是界面上的中文文字。
-                model: [
-                    { key: "home", label: "平台首页" },
-                    { key: "books", label: "图书大厅" },
-                    { key: "favorites", label: "我的收藏" },
-                    { key: "loans", label: "我的借阅" }
-                ]
-                delegate: Button {
-                    id: navButton
-                    // 接收 Repeater 当前这条数据，如 { key: "books", label: "图书大厅" }。
-                    required property var modelData
-                    // 由父 RowLayout 管理尺寸，避免同时用 anchors 定位这个按钮。
-                    Layout.fillHeight: true
-                    // 期望宽度为 100，不代表任何窗口尺寸下都强制固定为 100。
-                    Layout.preferredWidth: 100
-                    text: modelData.label
-                    font.pixelSize: 14
-                    // 替换按钮默认内容，用自己的 Text 实现居中和选中颜色。
-                    contentItem: Text {
-                        text: navButton.text
-                        font: navButton.font
-                        // 三元表达式：当前按钮被选中时为蓝色，否则为灰色。
-                        // 属性绑定会随 currentPage 自动更新，不需要手动刷新。
-                        color: navigation.currentPage === navButton.modelData.key ? "#409eff" : "#606266"
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    // 替换按钮默认背景：悬停变浅灰，选中时显示底部蓝线。
-                    background: Rectangle {
-                        color: navButton.hovered ? "#f5f7fa" : "transparent"
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: 2
-                            color: "#409eff"
-                            visible: navigation.currentPage === navButton.modelData.key
-                        }
-                    }
-                    // 发出信号；外层通过 onPageRequested 接收页面标识。
-                    onClicked: navigation.pageRequested(modelData.key)
-                }
+            // 平台首页：选中状态来自父页面，点击后向外发送页面标识。
+            NavigationButton {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 100
+                text: "平台首页"
+                selected: navigation.currentPage === "home"
+                onClicked: navigation.pageRequested("home")
+            }
+
+            // 图书大厅：选中状态来自父页面，点击后向外发送页面标识。
+            NavigationButton {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 100
+                text: "图书大厅"
+                selected: navigation.currentPage === "books"
+                onClicked: navigation.pageRequested("books")
+            }
+
+            // 我的收藏：选中状态来自父页面，点击后向外发送页面标识。
+            NavigationButton {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 100
+                text: "我的收藏"
+                selected: navigation.currentPage === "favorites"
+                onClicked: navigation.pageRequested("favorites")
+            }
+
+            // 我的借阅：选中状态来自父页面，点击后向外发送页面标识。
+            NavigationButton {
+                Layout.fillHeight: true
+                Layout.preferredWidth: 100
+                text: "我的借阅"
+                selected: navigation.currentPage === "loans"
+                onClicked: navigation.pageRequested("loans")
             }
         }
         // 不绘制内容的弹性占位，把账户按钮推到最右侧。
@@ -98,11 +86,20 @@ Rectangle {
             Menu {
                 id: accountMenu
                 y: accountButton.height
-                MenuItem { text: "个人信息"; onTriggered: navigation.accountRequested("profile") }
-                MenuItem { text: "修改密码"; onTriggered: navigation.accountRequested("password") }
+                MenuItem {
+                    text: "个人信息"
+                    onTriggered: navigation.accountRequested("profile")
+                }
+                MenuItem {
+                    text: "修改密码"
+                    onTriggered: navigation.accountRequested("password")
+                }
                 // 分隔一般账户操作和退出操作。
                 MenuSeparator {}
-                MenuItem { text: "退出登录"; onTriggered: navigation.accountRequested("logout") }
+                MenuItem {
+                    text: "退出登录"
+                    onTriggered: navigation.accountRequested("logout")
+                }
             }
         }
     }

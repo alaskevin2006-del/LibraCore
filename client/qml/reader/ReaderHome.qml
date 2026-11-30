@@ -57,6 +57,13 @@ Page {
         })
     }
 
+    // 增加详情页，保留原大厅的查询、分页和滚动状态。
+    function openBook(book) {
+        if (readerStack.busy || currentPage !== "books" || readerStack.depth !== 1)
+            return
+        readerStack.push(bookDetailComponent, { book: book })
+    }
+
     // 从上到下排列：固定导航栏 → 剩余空间中的页面容器。
     ColumnLayout {
         // 这里的 parent 是最外层 Page，布局填满整个读者端。
@@ -114,10 +121,22 @@ Page {
     Component {
         id: booksComponent
         ReaderBooksPage {
+            onBookRequested: function(book) { readerHome.openBook(book) }
             // 覆盖该页面的背景：白色面板，圆角半径为 12。
             background: Rectangle { color: "white"; radius: 12 }
         }
     }
+    // 页面内容在 BookDetailPage 中绘制，这里只管理返回。
+    Component {
+        id: bookDetailComponent
+        BookDetailPage {
+            onBackRequested: {
+                if (!readerStack.busy && readerStack.depth > 1)
+                    readerStack.pop()
+            }
+        }
+    }
+
     // 公告详情模板：界面由 AnnouncementPage 绘制，这里只管理返回。
     Component {
         id: announcementComponent
