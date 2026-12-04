@@ -22,6 +22,9 @@ Page { // 独立读者管理页面，不直接访问数据库。
     property string formError: "" // 对话框内显示校验或接口错误。
     property bool operationSucceeded: false // 仅真实成功响应后设为 true。
 
+    // 打开该读者的借阅记录
+    signal loansRequested(string readerId)
+
     ListModel { id: readersModel } // 保存当前页读者，更新后列表自动刷新。
 
     function hasSelection() { // 主键必须符合接口中的字符串 ID 格式。
@@ -41,14 +44,14 @@ Page { // 独立读者管理页面，不直接访问数据库。
     function errorText(result) { // 将常见业务错误转换为可理解的说明。
         if (result.status === 401) return "尚未登录或登录失效，请通过公共登录模块重新登录" // 页面不另建凭证机制。
         if (result.status === 403) return "当前账号没有管理员权限" // 真正权限由后端校验。
-        if (result.status === 404) return "该读者记录已不存在，请刷新列表" // 处理其他管理员已变更记录的情况。
+        if (result.status === 404 || result.status === 405) return "接口或资源待联调（HTTP " + result.status + "）" // 处理其他管理员已变更记录的情况。
         if (result.code === "RESOURCE_IN_USE") return "该读者存在有效借阅，不能注销，请先完成归还" // 解释关联约束。
         if (result.code === "DUPLICATE_RESOURCE") return "用户名或其他唯一字段已存在，请修改后重试" // 重复账号不能报成功。
         return result.message || "服务响应不符合接口约定" // 其余错误保留网络模块说明。
     } // 错误映射结束。
 
     function validList(body) { // 在修改模型前验证完整响应，避免显示半份数据。
-        if (!body || !Array.isArray(body.data) || !body.meta) return false // 必须是 data 数组和 meta 对象。
+        if (!body || !body.data || typeof body.data === "string" || !Number.isInteger(body.data.length) || !body.meta) return false // 必须是 data 数组和 meta 对象。
         let meta = body.meta // 读取分页结构。
         for (let key of ["page", "page_size", "total", "total_pages"]) { // 验证分页数值类型与整数约束。
             if (typeof meta[key] !== "number" || !Number.isInteger(meta[key]) || meta[key] < 0) return false // 排除负数、字符串和小数。
@@ -118,8 +121,8 @@ Page { // 独立读者管理页面，不直接访问数据库。
                 if (!result.ok || result.status !== 200) { // HTTP 或网络失败。
                     // 列表请求的 404 不代表某个读者不存在。
                     console.warn("[读者列表] GET /api/v1/readers HTTP", result.status, result.code, result.errorKind)
-                    if (result.status === 404) {
-                        page.queryError = "读者列表接口返回 HTTP 404，请核对接口路径、部署和权限。"
+                    if (result.status === 404 || result.status === 405) {
+                        page.queryError = "读者列表接口待联调（HTTP " + result.status + "），请核对部署。"
                     } else {
                         page.queryError = page.errorText(result) + "（HTTP " + result.status + "）"
                     }
@@ -158,28 +161,29 @@ Page { // 独立读者管理页面，不直接访问数据库。
 
     ColumnLayout { // 页面纵向布局。
         anchors.fill: parent // 填满页面。
-        anchors.margins: 15 // 四周留白。
+        anchors.margins: 20 // 四周留白。
         spacing: 8 // 控件间距。
-        Label { text: "管理员 - 读者管理"; font.pixelSize: 24; font.bold: true } // 标题。
+        Label { text: "读者管理"; font.pixelSize: 24; font.bold: true } // 标题。
         Flow { // 操作按钮随窗口宽度换行。
             Layout.fillWidth: true // 使用全部可用宽度。
             spacing: 8 // 按钮间距。
             enabled: !page.loading && !page.saving // 请求时禁止冲突操作。
-            Button { text: "新增读者"; onClicked: page.openEditor(false) } // 打开新增表单。
-            Button { text: "编辑选中读者"; enabled: page.hasSelection(); onClicked: page.openEditor(true) } // 编辑所选资料。
-            Button { text: "注销选中读者"; enabled: page.hasSelection() && page.selectedReader.is_active; onClicked: { page.formError = ""; deactivateDialog.open() } } // 已停用账号不重复注销。
-            Button { text: "刷新"; onClicked: page.loadReaders(page.currentPage) } // 重新查询当前页。
+            AdminButton { primaryAction: true; text: "新增读者"; onClicked: page.openEditor(false) } // 打开新增表单。
+            AdminButton { text: "编辑选中读者"; enabled: page.hasSelection(); onClicked: page.openEditor(true) } // 编辑所选资料。
+            AdminButton { text: "注销选中读者"; enabled: page.hasSelection() && page.selectedReader.is_active; onClicked: { page.formError = ""; deactivateDialog.open() } } // 已停用账号不重复注销。
+            AdminButton { text: "借阅记录"; enabled: page.hasSelection(); onClicked: page.loansRequested(page.selectedReader.id) }
+            AdminButton { text: "刷新"; onClicked: page.loadReaders(page.currentPage) } // 重新查询当前页。
         } // 操作栏结束。
         Label { Layout.fillWidth: true; text: page.hasSelection() ? "已选择：" + page.selectedReader.username : "点击读者记录后可编辑或注销"; elide: Text.ElideRight } // 明确选中对象。
         Label { Layout.fillWidth: true; text: page.feedback; visible: text.length > 0; wrapMode: Text.Wrap; color: page.operationSucceeded ? "#267238" : "#c62828" } // 操作反馈。
         BusyIndicator { running: page.loading || page.saving; visible: running; Layout.alignment: Qt.AlignHCenter } // 显示查询或提交中的状态。
         Label { Layout.fillWidth: true; text: page.queryError; visible: text.length > 0; color: "#c62828"; wrapMode: Text.Wrap } // 查询错误。
-        Button { text: "重试查询"; visible: page.queryError.length > 0; enabled: !page.loading && !page.saving; onClicked: page.loadReaders(page.requestedPage) } // 保持失败页码。
+        AdminButton { text: "重试查询"; visible: page.queryError.length > 0; enabled: !page.loading && !page.saving; onClicked: page.loadReaders(page.requestedPage) } // 保持失败页码。
         RowLayout { // 分页操作。
             enabled: !page.loading && !page.saving && page.queryError.length === 0 // 请求和失败期间禁止翻页。
-            Button { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadReaders(page.currentPage - 1) } // 第一页禁用。
+            AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadReaders(page.currentPage - 1) } // 第一页禁用。
             Label { text: page.totalPages === 0 ? "0 / 0" : page.currentPage + " / " + page.totalPages } // 空列表页码。
-            Button { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadReaders(page.currentPage + 1) } // 最后一页禁用。
+            AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadReaders(page.currentPage + 1) } // 最后一页禁用。
             Label { text: "共 " + page.totalReaders + " 位读者"; visible: !page.loading && page.queryError.length === 0 } // 总数由后端提供。
         } // 分页栏结束。
         Label { text: "暂无读者数据"; visible: !page.loading && page.queryError.length === 0 && readersModel.count === 0 } // 成功空结果提示。
@@ -200,7 +204,9 @@ Page { // 独立读者管理页面，不直接访问数据库。
                 required property string createdAt // 注册时间。
                 width: ListView.view.width // 行宽跟随列表。
                 height: 76 // 预留两行文字空间。
-                color: page.selectedReader.id === readerId ? "#dcecff" : "#f1f3f6" // 高亮选中的读者。
+                radius: 6
+                border.color: page.selectedReader.id === readerId ? "#409eff" : "#ebeef5"
+                color: page.selectedReader.id === readerId ? "#e8f3ff" : "#f5f7fa" // 高亮选中的读者。
                 ColumnLayout { // 纵向展示账号与联系信息。
                     anchors.fill: parent // 填满行背景。
                     anchors.margins: 8 // 内容内边距。
@@ -232,21 +238,21 @@ Page { // 独立读者管理页面，不直接访问数据库。
                 width: editor.availableWidth // 跟随对话框宽度。
                 enabled: !page.saving // 提交期间锁定输入。
                 Label { text: page.editing ? "用户名（不可修改）" : "用户名 *（最多 64 字符）" } // ReaderPatch 不允许改用户名。
-                TextField { id: usernameField; Layout.fillWidth: true; maximumLength: 64; readOnly: page.editing } // 用户名输入。
+                AdminField { id: usernameField; Layout.fillWidth: true; maximumLength: 64; readOnly: page.editing } // 用户名输入。
                 Label { text: "初始密码 *（至少 8 字符）"; visible: !page.editing } // 编辑没有修改密码接口。
-                TextField { id: passwordField; Layout.fillWidth: true; visible: !page.editing; echoMode: TextInput.Password } // 密码掩码，不输出到日志。
+                AdminField { id: passwordField; Layout.fillWidth: true; visible: !page.editing; echoMode: TextInput.Password } // 密码掩码，不输出到日志。
                 Label { text: "显示名称 *（最多 100 字符）" } // 显示名称说明。
-                TextField { id: nameField; Layout.fillWidth: true; maximumLength: 100 } // 名称长度限制。
+                AdminField { id: nameField; Layout.fillWidth: true; maximumLength: 100 } // 名称长度限制。
                 Label { text: "邮箱（可选）" } // 邮箱允许留空。
-                TextField { id: emailField; Layout.fillWidth: true; inputMethodHints: Qt.ImhEmailCharactersOnly } // 提示输入法使用邮箱字符。
+                AdminField { id: emailField; Layout.fillWidth: true; inputMethodHints: Qt.ImhEmailCharactersOnly } // 提示输入法使用邮箱字符。
                 CheckBox { id: activeField; text: "账号启用"; visible: page.editing } // 只在编辑时发送 is_active。
                 Label { Layout.fillWidth: true; text: "用户名和密码仅在新增时提交；有有效借阅时应通过注销操作由后端检查。"; wrapMode: Text.Wrap } // 解释业务边界。
                 Label { Layout.fillWidth: true; text: page.formError; visible: text.length > 0; color: "#c62828"; wrapMode: Text.Wrap } // 保留输入并显示错误。
             } // 表单布局结束。
         } // 表单滚动容器结束。
         footer: DialogButtonBox { // 不使用默认接受按钮，避免校验失败时自动关闭。
-            Button { text: page.saving ? "提交中…" : "保存"; enabled: !page.saving; onClicked: page.submitReader() } // 保存前校验。
-            Button { text: "取消"; enabled: !page.saving; onClicked: editor.close() } // 取消不写入。
+            AdminButton { primaryAction: true; text: page.saving ? "提交中…" : "保存"; enabled: !page.saving; onClicked: page.submitReader() } // 保存前校验。
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: editor.close() } // 取消不写入。
         } // 按钮栏结束。
     } // 编辑窗口结束。
 
@@ -262,8 +268,8 @@ Page { // 独立读者管理页面，不直接访问数据库。
             Label { Layout.fillWidth: true; text: page.formError; visible: text.length > 0; color: "#c62828"; wrapMode: Text.Wrap } // 引用约束失败就地提示。
         } // 确认内容结束。
         footer: DialogButtonBox { // 注销按钮。
-            Button { text: page.saving ? "注销中…" : "确认注销"; enabled: !page.saving; onClicked: page.sendWrite("DELETE", "/api/v1/readers/" + page.selectedReader.id, null) } // 无请求体，携带认证。
-            Button { text: "取消"; enabled: !page.saving; onClicked: deactivateDialog.close() } // 取消不发送请求。
+            AdminButton { text: page.saving ? "注销中…" : "确认注销"; enabled: !page.saving; onClicked: page.sendWrite("DELETE", "/api/v1/readers/" + page.selectedReader.id, null) } // 无请求体，携带认证。
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: deactivateDialog.close() } // 取消不发送请求。
         } // 确认按钮栏结束。
     } // 注销窗口结束。
 } // 读者管理页面结束。

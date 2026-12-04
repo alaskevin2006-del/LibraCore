@@ -23,6 +23,9 @@ qt_add_executable(appclient
 
 qt_add_qml_module(appclient
     URI client
+    SOURCES
+        AdminCsvWriter.h
+        AdminCsvReader.h
     QML_FILES
         qml/Main.qml
         qml/reader/ReaderHome.qml
@@ -41,6 +44,10 @@ qt_add_qml_module(appclient
         qml/reader/ReaderBooksPage.qml
         qml/admin/AdminHome.qml
         qml/admin/AdminIndexPage.qml
+        qml/admin/AdminCsvImportPage.qml
+        qml/admin/AdminButton.qml
+        qml/admin/AdminField.qml
+        qml/admin/AdminChart.qml
         qml/components/BookSearchBar.qml
         qml/components/BookListView.qml
         qml/admin/AdminBooksPage.qml
@@ -70,7 +77,7 @@ set_target_properties(appclient PROPERTIES
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
-
+target_include_directories(appclient PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(appclient
     PRIVATE Qt6::Quick Qt6::Network
 )

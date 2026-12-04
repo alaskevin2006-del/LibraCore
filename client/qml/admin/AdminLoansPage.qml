@@ -20,6 +20,8 @@ Page {
     property int totalPages: 0
     property int totalLoans: 0
     property string readerFilter: ""
+    // 从读者管理进入时，预先填入读者 ID
+    property string initialReaderId: ""
     property string statusFilter: ""
     property string queryError: ""
     property string feedback: ""
@@ -189,19 +191,23 @@ Page {
         }
     }
 
-    Component.onCompleted: loadLoans(1)
+    Component.onCompleted: {
+        readerInput.text = initialReaderId
+        readerFilter = initialReaderId
+        loadLoans(1)
+    }
 
     // 页面布局
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 15
+        anchors.margins: 20
         spacing: 10
         Label { text: "借阅管理"; font.pixelSize: 24; font.bold: true }
         Label { text: "查询借阅记录并办理图书归还" }
         RowLayout {
             Layout.fillWidth: true
             enabled: !page.busy
-            TextField {
+            AdminField {
                 id: readerInput
                 Layout.fillWidth: true
                 placeholderText: "读者 ID（可留空）"
@@ -209,8 +215,8 @@ Page {
                 onAccepted: page.searchLoans()
             }
             ComboBox { id: statusBox; model: ["全部状态", "借阅中", "已归还"] }
-            Button { text: "查询"; onClicked: page.searchLoans() }
-            Button {
+            AdminButton { primaryAction: true; text: "查询"; onClicked: page.searchLoans() }
+            AdminButton {
                 text: "重置"
                 onClicked: {
                     readerInput.clear()
@@ -220,8 +226,8 @@ Page {
             }
         }
         RowLayout {
-            Button { text: "办理归还"; enabled: page.canReturn(); onClicked: returnDialog.open() }
-            Button {
+            AdminButton { primaryAction: true; text: "办理归还"; enabled: page.canReturn(); onClicked: returnDialog.open() }
+            AdminButton {
                 text: "刷新"
                 enabled: !page.busy
                 onClicked: { page.feedback = ""; page.loadLoans(page.requestedPage) }
@@ -234,7 +240,7 @@ Page {
         BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
         Label { Layout.fillWidth: true; text: page.feedback; visible: text !== ""; wrapMode: Text.Wrap }
         Label { Layout.fillWidth: true; text: page.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        Button { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadLoans(page.requestedPage) }
+        AdminButton { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadLoans(page.requestedPage) }
         Label { text: "暂无匹配的借阅记录"; visible: !page.busy && page.queryError === "" && page.loanRows.length === 0 }
 
         // 借阅记录列表
@@ -250,8 +256,9 @@ Page {
                 required property var modelData
                 width: ListView.view.width
                 height: Math.max(136, rowContent.implicitHeight + 20)
-                radius: 5
-                color: page.selectedIndex === loanRow.index ? "#c3dfce" : "#f3f5f3"
+                radius: 6
+                color: page.selectedIndex === loanRow.index ? "#e8f3ff" : "#f5f7fa"
+                border.color: page.selectedIndex === loanRow.index ? "#409eff" : "#ebeef5"
                 ColumnLayout {
                     id: rowContent
                     anchors.fill: parent
@@ -261,7 +268,7 @@ Page {
                         Layout.fillWidth: true
                         Label {
                             Layout.fillWidth: true
-                            color: "#26352e"
+                            color: "#303133"
                             font.bold: true
                             elide: Text.ElideRight
                             text: loanRow.modelData.title || "馆藏副本 ID：" + (loanRow.modelData.copyId || "未提供")
@@ -273,15 +280,15 @@ Page {
                     }
                     Label {
                         Layout.fillWidth: true
-                        color: "#26352e"
+                        color: "#303133"
                         elide: Text.ElideRight
                         text: "读者：" + (loanRow.modelData.readerName || loanRow.modelData.readerId || "未提供")
                               + "    记录 ID：" + (loanRow.modelData.loanId || "未提供")
                     }
-                    Label { color: "#26352e"; text: "借阅时间：" + page.formatTime(loanRow.modelData.borrowedAt) }
-                    Label { color: "#26352e"; text: "应还时间：" + page.formatTime(loanRow.modelData.dueAt) }
+                    Label { color: "#303133"; text: "借阅时间：" + page.formatTime(loanRow.modelData.borrowedAt) }
+                    Label { color: "#303133"; text: "应还时间：" + page.formatTime(loanRow.modelData.dueAt) }
                     Label {
-                        color: "#26352e"
+                        color: "#303133"
                         text: "实际归还：" + (loanRow.modelData.returnedAt ? page.formatTime(loanRow.modelData.returnedAt)
                                               : loanRow.modelData.status === "active" ? "未归还" : "未提供")
                     }
@@ -297,9 +304,9 @@ Page {
         RowLayout {
             Layout.fillWidth: true
             enabled: !page.busy && page.queryError === ""
-            Button { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadLoans(page.currentPage - 1) }
+            AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadLoans(page.currentPage - 1) }
             Label { text: page.queryError !== "" ? "未取得页码" : page.totalPages === 0 ? "0 / 0" : page.currentPage + " / " + page.totalPages }
-            Button { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadLoans(page.currentPage + 1) }
+            AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadLoans(page.currentPage + 1) }
             Label { Layout.fillWidth: true; text: page.queryError !== "" ? "未取得记录总数" : "共 " + page.totalLoans + " 条记录" }
         }
     }

@@ -58,6 +58,7 @@ Dialog {
     }
 
     function errorText(result) {
+        if (result.status === 404 || result.status === 405) return "接口或资源待联调（HTTP " + result.status + "）"
         if (result.status === 401) return "请先使用管理员账号登录"
         if (result.status === 403) return "当前账号没有馆藏管理权限"
         if (result.code === "DUPLICATE_RESOURCE") return "副本条码重复"
@@ -90,7 +91,7 @@ Dialog {
     }
 
     function showCopies(body) {
-        if (!body || !Array.isArray(body.data) || !body.meta ||
+        if (!body || !body.data || typeof body.data === "string" || !Number.isInteger(body.data.length) || !body.meta ||
             !Number.isInteger(body.meta.page) || body.meta.page < 1 ||
             !Number.isInteger(body.meta.total_pages) || body.meta.total_pages < 0) {
             queryError = "副本列表或分页响应格式错误"
@@ -153,25 +154,25 @@ Dialog {
         RowLayout {
             Layout.fillWidth: true
             enabled: !dialog.busy
-            TextField { id: barcodeInput; Layout.fillWidth: true; maximumLength: 64; placeholderText: "输入唯一馆藏条码" }
-            Button { text: "新增副本"; onClicked: dialog.saveCopy(false) }
-            Button { text: "修改条码"; enabled: dialog.hasSelection && dialog.selectedCopy.status !== "retired"; onClicked: dialog.saveCopy(true) }
+            AdminField { id: barcodeInput; Layout.fillWidth: true; maximumLength: 64; placeholderText: "输入唯一馆藏条码" }
+            AdminButton { primaryAction: true; text: "新增副本"; onClicked: dialog.saveCopy(false) }
+            AdminButton { text: "修改条码"; enabled: dialog.hasSelection && dialog.selectedCopy.status !== "retired"; onClicked: dialog.saveCopy(true) }
         }
         RowLayout {
             Layout.fillWidth: true
             enabled: !dialog.busy
-            Button {
+            AdminButton {
                 text: "退藏选中副本"
                 enabled: dialog.hasSelection && dialog.selectedCopy.status === "available"
                 onClicked: { dialog.retireError = ""; retireDialog.open() }
             }
-            Button { text: "刷新"; onClicked: dialog.loadCopies(dialog.currentPage) }
+            AdminButton { text: "刷新"; onClicked: dialog.loadCopies(dialog.currentPage) }
             Label { Layout.fillWidth: true; text: dialog.hasSelection ? "已选：" + dialog.selectedCopy.barcode : "点击副本行选择"; elide: Text.ElideRight }
         }
         Label { Layout.fillWidth: true; text: dialog.feedback; visible: text !== ""; wrapMode: Text.Wrap }
         BusyIndicator { running: dialog.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
         Label { Layout.fillWidth: true; text: dialog.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        Button { text: "重试查询"; visible: dialog.queryError !== ""; enabled: !dialog.busy; onClicked: dialog.loadCopies(dialog.requestedPage) }
+        AdminButton { text: "重试查询"; visible: dialog.queryError !== ""; enabled: !dialog.busy; onClicked: dialog.loadCopies(dialog.requestedPage) }
         Label { text: "暂无馆藏副本"; visible: !dialog.loading && dialog.queryError === "" && copyModel.count === 0 }
         ListView {
             Layout.fillWidth: true
@@ -187,8 +188,9 @@ Dialog {
                 required property string copyStatus
                 width: ListView.view.width
                 height: 46
-                radius: 4
-                color: dialog.selectedCopy.id === copyId ? "#dcebe3" : "#f3f5f3"
+                radius: 6
+                color: dialog.selectedCopy.id === copyId ? "#e8f3ff" : "#f5f7fa"
+                border.color: dialog.selectedCopy.id === copyId ? "#409eff" : "#ebeef5"
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 8
@@ -208,13 +210,13 @@ Dialog {
         }
         RowLayout {
             enabled: !dialog.busy && dialog.queryError === ""
-            Button { text: "上一页"; enabled: dialog.currentPage > 1; onClicked: dialog.loadCopies(dialog.currentPage - 1) }
+            AdminButton { text: "上一页"; enabled: dialog.currentPage > 1; onClicked: dialog.loadCopies(dialog.currentPage - 1) }
             Label { text: dialog.totalPages === 0 ? "0 / 0" : dialog.currentPage + " / " + dialog.totalPages }
-            Button { text: "下一页"; enabled: dialog.currentPage < dialog.totalPages; onClicked: dialog.loadCopies(dialog.currentPage + 1) }
+            AdminButton { text: "下一页"; enabled: dialog.currentPage < dialog.totalPages; onClicked: dialog.loadCopies(dialog.currentPage + 1) }
         }
     }
     footer: DialogButtonBox {
-        Button { text: "关闭"; enabled: !dialog.saving; onClicked: dialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        AdminButton { text: "关闭"; enabled: !dialog.saving; onClicked: dialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
     }
 
     // 退藏前确认；借出状态不允许直接退藏
@@ -231,8 +233,8 @@ Dialog {
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: dialog.retireError; color: "#b3261e"; visible: text !== "" }
         }
         footer: DialogButtonBox {
-            Button { text: "取消"; enabled: !dialog.saving; onClicked: retireDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            Button {
+            AdminButton { text: "取消"; enabled: !dialog.saving; onClicked: retireDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton {
                 text: "确认退藏"
                 enabled: !dialog.saving && dialog.hasSelection && dialog.selectedCopy.status === "available"
                 onClicked: dialog.sendWrite("DELETE", "/api/v1/copies/" + dialog.selectedCopy.id, null)

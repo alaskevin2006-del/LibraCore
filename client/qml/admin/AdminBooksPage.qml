@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
+import "../components"
 
 Page {
     id: page
@@ -72,7 +73,12 @@ Page {
 
     function searchBooks() {
         if (busy) return
-        keyword = searchInput.text.trim()
+        let input = searchBar.keyword.trim()
+        if (input.length > 100) {
+            feedback = "搜索关键词最多 100 个字符"
+            return
+        }
+        keyword = input
         feedback = ""
         loadBooks(1)
     }
@@ -298,44 +304,42 @@ Page {
     // 图书列表及操作栏
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 15
+        anchors.margins: 20
         spacing: 8
 
         Label { text: "图书管理"; font.pixelSize: 24; font.bold: true }
         RowLayout {
             Layout.fillWidth: true
             enabled: !page.busy
-            TextField {
-                id: searchInput
+            // 直接复用 dhw 的搜索组件
+            BookSearchBar {
+                id: searchBar
                 Layout.fillWidth: true
-                maximumLength: 100
-                placeholderText: "书名、作者或 ISBN"
-                onAccepted: page.searchBooks()
+                onSearchRequested: function(keyword) { page.searchBooks() }
             }
-            Button { text: "查询"; onClicked: page.searchBooks() }
-            Button {
+            AdminButton {
                 text: "重置"
-                onClicked: { searchInput.clear(); page.searchBooks() }
+                onClicked: { searchBar.keyword = ""; page.searchBooks() }
             }
         }
         Flow {
             Layout.fillWidth: true
             spacing: 8
             enabled: !page.busy
-            Button { text: "新增书目"; onClicked: page.openEditor({}, false, false) }
-            Button { text: "查看详情"; enabled: page.hasSelection; onClicked: page.loadDetail(false) }
-            Button { text: "编辑书目"; enabled: page.hasBookId; onClicked: page.loadDetail(true) }
-            Button {
+            AdminButton { primaryAction: true; text: "新增书目"; onClicked: page.openEditor({}, false, false) }
+            AdminButton { text: "查看详情"; enabled: page.hasSelection; onClicked: page.loadDetail(false) }
+            AdminButton { text: "编辑书目"; enabled: page.hasBookId; onClicked: page.loadDetail(true) }
+            AdminButton {
                 text: "馆藏管理"
                 enabled: page.hasBookId && page.selectedBook.status === "active"
                 onClicked: copiesDialog.openForBook(page.selectedBook.id, page.selectedBook.title)
             }
-            Button {
+            AdminButton {
                 text: "归档书目"
                 enabled: page.hasBookId && page.selectedBook.status === "active"
                 onClicked: { page.formError = ""; archiveDialog.open() }
             }
-            Button { text: "刷新"; onClicked: page.loadBooks(page.currentPage) }
+            AdminButton { text: "刷新"; onClicked: page.loadBooks(page.currentPage) }
         }
         Label {
             Layout.fillWidth: true
@@ -345,7 +349,7 @@ Page {
         Label { Layout.fillWidth: true; text: page.feedback; visible: text !== ""; wrapMode: Text.Wrap }
         BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
         Label { Layout.fillWidth: true; text: page.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        Button { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadBooks(page.requestedPage) }
+        AdminButton { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadBooks(page.requestedPage) }
         Label { text: "暂无匹配的图书"; visible: !page.loading && page.queryError === "" && bookModel.count === 0 }
 
         ListView {
@@ -368,21 +372,22 @@ Page {
                 required property string bookStatus
                 width: ListView.view.width
                 height: 70
-                color: page.selectedIndex === index ? "#dcebe3" : "#f3f5f3"
-                radius: 4
+                color: page.selectedIndex === index ? "#e8f3ff" : "#f5f7fa"
+                border.color: page.selectedIndex === index ? "#409eff" : "#ebeef5"
+                radius: 6
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
                     Label {
                         Layout.fillWidth: true
                         font.bold: true
-                        color: "#26352e"
+                        color: "#303133"
                         text: rowItem.bookTitle + " · " + rowItem.author
                         elide: Text.ElideRight
                     }
                     Label {
                         Layout.fillWidth: true
-                        color: "#26352e"
+                        color: "#303133"
                         text: "ISBN：" + (rowItem.isbn || "无") + "   分类：" + (rowItem.category || "未分类")
                               + "   馆藏：" + rowItem.totalCopies + "   可借：" + rowItem.availableCopies
                               + (rowItem.bookStatus === "archived" ? "   已归档" : rowItem.bookStatus === "unknown" ? "   状态未知" : "")
@@ -400,10 +405,10 @@ Page {
         RowLayout {
             Layout.fillWidth: true
             enabled: !page.busy && page.queryError === ""
-            Button { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadBooks(page.currentPage - 1) }
+            AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadBooks(page.currentPage - 1) }
             Label { text: page.totalPages === 0 ? "0 / 0" : page.currentPage + " / " + page.totalPages }
-            Button { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadBooks(page.currentPage + 1) }
-            Label { text: "共 " + page.totalBooks + " 种书目"; Layout.fillWidth: true }
+            AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadBooks(page.currentPage + 1) }
+            Label { text: page.loading || page.queryError !== "" ? "未取得总数" : "共 " + page.totalBooks + " 种书目"; Layout.fillWidth: true }
         }
     }
 
@@ -436,17 +441,17 @@ Page {
                     columns: 2
                     Layout.fillWidth: true
                     Label { text: "书名 *" }
-                    TextField { id: titleInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: titleInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
                     Label { text: "作者 *" }
-                    TextField { id: authorInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: authorInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
                     Label { text: "ISBN" }
-                    TextField { id: isbnInput; Layout.fillWidth: true; maximumLength: 20; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: isbnInput; Layout.fillWidth: true; maximumLength: 20; readOnly: editor.viewOnly || page.saving }
                     Label { text: "出版社" }
-                    TextField { id: publisherInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: publisherInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
                     Label { text: "分类" }
-                    TextField { id: bookCategoryInput; Layout.fillWidth: true; maximumLength: 100; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: bookCategoryInput; Layout.fillWidth: true; maximumLength: 100; readOnly: editor.viewOnly || page.saving }
                     Label { text: "出版日期" }
-                    TextField { id: dateInput; Layout.fillWidth: true; maximumLength: 10; placeholderText: "YYYY-MM-DD，可留空"; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: dateInput; Layout.fillWidth: true; maximumLength: 10; placeholderText: "YYYY-MM-DD，可留空"; readOnly: editor.viewOnly || page.saving }
                     Label { text: "简介"; Layout.alignment: Qt.AlignTop }
                     TextArea {
                         id: descriptionInput
@@ -460,8 +465,8 @@ Page {
             }
         }
         footer: DialogButtonBox {
-            Button { text: editor.viewOnly ? "关闭" : "取消"; enabled: !page.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            Button { text: page.saving ? "保存中…" : "保存"; visible: !editor.viewOnly; enabled: !page.saving; onClicked: page.submitBook(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: editor.viewOnly ? "关闭" : "取消"; enabled: !page.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { primaryAction: true; text: page.saving ? "保存中…" : "保存"; visible: !editor.viewOnly; enabled: !page.saving; onClicked: page.submitBook(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 
@@ -479,8 +484,8 @@ Page {
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b3261e"; text: page.formError; visible: text !== "" }
         }
         footer: DialogButtonBox {
-            Button { text: "取消"; enabled: !page.saving; onClicked: archiveDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            Button { text: "确认归档"; enabled: !page.saving && page.hasBookId && page.selectedBook.status === "active"; onClicked: page.sendWrite("DELETE", "/api/v1/books/" + page.selectedBook.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: archiveDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: "确认归档"; enabled: !page.saving && page.hasBookId && page.selectedBook.status === "active"; onClicked: page.sendWrite("DELETE", "/api/v1/books/" + page.selectedBook.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 
