@@ -1,452 +1,502 @@
-//部分模拟代码最后可以去掉
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
+import "../components"
 
-// 图书管理页面page,作为一个根节点，由 AdminHome.qml 加载
-// 不需要再创建 ApplicationWindow
 Page {
     id: page
 
-    // 页面状态
-
-    // 是否使用本地假数据
-    property bool demoMode: false // property全局可见，属性绑定
-
-    // 是否在加载中
-    property bool loading: false
-
-    // 错误信息，空字符串代表没有错误
-    property string errorMessage: ""
-
-    // 认为表单操作提示信息
-    property string formMessage: ""
-
+    // 查询、选择和提交状态
+    property string detailId: ""
+    property string writeId: ""
+    property string writeMethod: ""
+    property string keyword: ""
     property int currentPage: 1
+    property int requestedPage: 1
     property int totalPages: 0
+    property int totalBooks: 0
+    property var selectedBook: ({})
+    property var bookRows: []
+    property int selectedIndex: -1
+    property var originalBook: ({})
+    property string detailNote: ""
+    property bool editing: false
+    property bool detailEditing: false
+    property string queryError: ""
+    property string formError: ""
+    property string feedback: ""
+    readonly property bool loading: booksApi.loading || detailId !== ""
+    readonly property bool saving: writeId !== "" || copiesDialog.saving
+    readonly property bool busy: loading || saving
+    readonly property bool hasSelection: selectedIndex >= 0
+    readonly property bool hasBookId: hasSelection && validId(selectedBook.id)
 
+    ListModel { id: bookModel }
+
+    // 接口中的 ID 是字符串，避免 BIGINT 转为 JS 数值后丢失精度
+    function validId(value) {
+        return typeof value === "string" && /^[1-9][0-9]*$/.test(value)
+    }
+
+    // 数字 ID 仅在 JS 可精确表示时转换；不猜测其他字段是主键
+    function normalizeId(value) {
+        if (validId(value)) return value
+        if (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
+            return String(value)
+        return ""
+    }
+
+    function errorText(result) {
+        if (result.status === 404 || result.status === 405)
+            return "接口或资源待联调（HTTP " + result.status + "）"
+        if (result.status === 401) return "请使用真实管理员账号登录后重试"
+        if (result.status === 403) return "当前账号没有操作权限"
+        if (result.code === "RESOURCE_IN_USE") return "该书仍有借出副本，不能归档"
+        if (result.code === "DUPLICATE_RESOURCE") return "数据重复，请检查 ISBN 等字段"
+        if (result.body && result.body.detail) return String(result.body.detail)
+        return result.message || "请求失败，请核对服务器状态"
+    }
+
+    // 恢复原来已使用的 BookService 查询；分类筛选待公共模块支持后再接入
+    function loadBooks(pageNumber) {
+        if (saving || detailId !== "") return
+        requestedPage = pageNumber
+        selectedBook = ({})
+        selectedIndex = -1
+        bookRows = []
+        queryError = ""
+        bookModel.clear()
+        booksApi.search(keyword, pageNumber, 20)
+    }
+
+    function searchBooks() {
+        if (busy) return
+        let input = searchBar.keyword.trim()
+        if (input.length > 100) {
+            feedback = "搜索关键词最多 100 个字符"
+            return
+        }
+        keyword = input
+        feedback = ""
+        loadBooks(1)
+    }
+
+    // C++ 已检查 data、meta 和基本图书字段，QML 直接遍历 Qt 列表
     BookService {
         id: booksApi
         onBooksReceived: function(books, meta) {
-            bookModel.clear()
-            for (let book of books)
-                bookModel.append(book)
-            page.currentPage = meta.page
-            page.totalPages = meta.total_pages
-            page.errorMessage = ""
+            page.showBooks(books, meta)
         }
         onStateChanged: {
-            page.loading = booksApi.loading
-            page.errorMessage = booksApi.error
+            if (booksApi.error !== "") {
+                page.queryError = booksApi.error
+                console.warn("[图书列表]", booksApi.error)
+            }
         }
     }
-    // 本地模拟数据
 
-    // var 是 QML 的一种属性类型，这里保存 JavaScript 数组
-    // 定义一个名为 demoBooks 的数组，里面有三个对象，包含书名、作者、ISBN
-    property var demoBooks: [
-        {
-            title: "C++ Primer",
-            author: "Lippman",
-            isbn: "9780321714114"
-        },
-        {
-            title: "书",
-            author: "hyq",
-            isbn: "001"
-        },
-        {
-            title: "书书",
-            author: "hyqqq",
-            isbn: "002"
-        }
-    ]
-
-    // ListModel 保存当前需要展示的数据，比普通数组好在界面会自动刷新
-    ListModel {
-        id: bookModel
-    }
-
-
-    // 收到图书数据后，更新列表
-
-    // rows 应当是一个由图书对象组成的数组
-    // 例如 [{title:"...",author:"...",isbn:"..."}]
-    function showBooks(rows) {
-        // 先清空旧的显示数据
+    function showBooks(books, meta) {
         bookModel.clear()
-
-        // 确保传入的是数组
-        if (!Array.isArray(rows)) {
-            showError("图书数据格式不正确")
-            return
+        let incomplete = 0
+        let rows = []
+        if (books.length > 0) {
+            let first = books[0]
+            console.log("[图书字段]", Object.keys(first).join(", "),
+                        "id 类型:", typeof first.id, "status 类型:", typeof first.status)
         }
-
-        // 遍历返回的每一本书
-        for (let i = 0; i < rows.length; i++) {
-            let book = rows[i]
-
-            // append 的作用与 C++ vector 的push_back 相似
+        for (let book of books) {
+            let id = normalizeId(book.id)
+            // 保留列表实际提供的资料，供只读查看；缺少的字段不编造
+            rows.push({ id: id, title: book.title, author: book.author,
+                        isbn: book.isbn, publisher: book.publisher,
+                        category: book.category, published_on: book.published_on,
+                        description: book.description, status: book.status,
+                        total_copies: book.total_copies, available_copies: book.available_copies })
+            let status = book.status === "active" || book.status === "archived" ? book.status : "unknown"
+            let total = Number.isInteger(book.total_copies) && book.total_copies >= 0
+                        ? String(book.total_copies) : "未知"
+            let available = Number.isInteger(book.available_copies) && book.available_copies >= 0
+                            ? String(book.available_copies) : "未知"
+            if (id === "" || status === "unknown" || total === "未知" || available === "未知")
+                incomplete++
             bookModel.append({
-                bookTitle: String(book.title ?? ""),
-                author: String(book.author ?? ""),
-                isbn: String(book.isbn ?? "")
+                bookId: id,
+                bookTitle: book.title,
+                author: book.author,
+                isbn: String(book.isbn ?? ""),
+                category: String(book.category ?? ""),
+                totalCopies: total,
+                availableCopies: available,
+                bookStatus: status
             })
         }
-
-        // 数据处理完成，关闭加载提示
-        page.loading = false
-        page.errorMessage = ""
-    }
-
-    // 请求失败时调用的函数
-    function showError(message) {
-        page.loading = false //停止加载
-        bookModel.clear() //清空列表
-        page.errorMessage = String(message) // 设置错误信息
-    }
-
-
-
-    // 查询图书
-
-    // 刷新查询图书的函数
-    function refreshBooks(requestedPage = 1) {
-        // 获取搜索框里的文字，去掉首尾空格
-        let keyword = searchInput.text.trim()
-
-        // 开始新请求，清除旧的加载状态、错误消息、列表
-        page.loading = true
-        page.errorMessage = ""
-        bookModel.clear()
-
-        if (page.demoMode) {
-            // 演示模式：从本地数组筛选
-            let key = keyword.toLowerCase() // 搜索关键词转为小写
-
-            let result = page.demoBooks.filter(
-                function(book) {
-                    return book.title.toLowerCase().includes(key)
-                           || book.isbn.includes(key)
-                }
-            )
-
-            // 将查询结果交给显示函数
-            showBooks(result)
-        } else {
-            booksApi.search(keyword, requestedPage, 20)
+        bookRows = rows
+        currentPage = meta.page
+        totalPages = meta.total_pages
+        totalBooks = meta.total
+        queryError = ""
+        console.log("[图书列表] 查询成功，当前页", bookModel.count, "条，字段不完整", incomplete, "条")
+        if (incomplete > 0) {
+            console.warn("[图书列表] 部分记录缺少有效字符串 ID、库存或状态；不猜测缺失字段")
+            feedback = "部分图书字段不完整，缺失信息显示为未知；无有效 ID 的记录不可操作。"
         }
     }
 
-
-
-    // 模拟新增图书
-
-    //添加模拟图书的函数
-    function addDemoBook() {
-        // 还没有真实添加图书，只是学习基础表单和输入校验
-        if (!page.demoMode) {
+    // 查看详情、编辑都先读取所选书目的完整信息
+    function loadDetail(edit) {
+        if (busy || !hasSelection) return
+        detailEditing = edit
+        feedback = ""
+        if (!hasBookId) {
+            if (!edit) showListDetail("服务器列表未提供有效书目 ID。以下仅为列表资料，未返回字段留空。")
+            else feedback = "缺少有效书目 ID，编辑待联调"
             return
         }
+        detailId = ApiClient.request("GET", "/api/v1/books/" + selectedBook.id, {}, null, true)
+    }
 
-        //获取三个输入框的文字，去掉空格
+    // 详情接口未就绪时，仅显示已经真实获取的列表信息
+    function showListDetail(message) {
+        openEditor(selectedBook, false, true)
+        detailNote = message
+    }
+
+    function selectBook(index) {
+        if (index < 0 || index >= bookRows.length) return
+        selectedIndex = index
+        selectedBook = bookRows[index]
+        feedback = ""
+    }
+
+    function openEditor(book, edit, readOnlyMode) {
+        originalBook = book
+        detailNote = ""
+        editing = edit
+        editor.viewOnly = readOnlyMode
+        formError = ""
+        titleInput.text = book.title ?? ""
+        authorInput.text = book.author ?? ""
+        isbnInput.text = book.isbn ?? ""
+        publisherInput.text = book.publisher ?? ""
+        bookCategoryInput.text = book.category ?? ""
+        dateInput.text = book.published_on ?? ""
+        descriptionInput.text = book.description ?? ""
+        editor.open()
+    }
+
+    // 空的非必填字段使用 null；日期要求 YYYY-MM-DD
+    function optionalText(text) {
+        let value = text.trim()
+        return value === "" ? null : value
+    }
+
+    function submitBook() {
+        if (saving || editor.viewOnly) return
         let title = titleInput.text.trim()
         let author = authorInput.text.trim()
-        let isbn = isbnInput.text.trim()
-
-        // 检查有没有漏填
-        if (title === "" || author === "" || isbn === "") {
-            page.formMessage = "请填写完整的图书信息"
+        let date = dateInput.text.trim()
+        formError = ""
+        if (title === "" || author === "") {
+            formError = "请填写书名和作者"
             return
         }
-
-        // 简单检查 ISBN 是否重复
-        for (let i = 0; i < page.demoBooks.length; i++) {
-            if (page.demoBooks[i].isbn === isbn) {
-                page.formMessage = "ISBN 已存在（本地演示）"
+        if (date !== "") {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000")) {
+                formError = "出版日期格式应为 YYYY-MM-DD"
+                return
+            }
+            let parsed = new Date(date + "T00:00:00Z")
+            if (isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+                formError = "请输入真实有效的出版日期"
                 return
             }
         }
-
-        // 向本地数组添加一本书
-        page.demoBooks.push({
+        if (descriptionInput.text.length > 2000) {
+            formError = "简介最多 2000 字符"
+            return
+        }
+        let body = {
             title: title,
             author: author,
-            isbn: isbn
-        })
-
-        // 清空输入内容
-        titleInput.text = ""
-        authorInput.text = ""
-        isbnInput.text = ""
-
-        page.formMessage = "模拟添加成功，未写入数据库"
-
-        // 清除搜索条件，再刷新列表
-        searchInput.text = ""
-        refreshBooks()
+            isbn: optionalText(isbnInput.text),
+            publisher: optionalText(publisherInput.text),
+            category: optionalText(bookCategoryInput.text),
+            published_on: optionalText(dateInput.text),
+            description: optionalText(descriptionInput.text)
+        }
+        if (editing) {
+            if (!hasBookId) return
+            // PATCH 只提交实际修改的字段，避免清空接口未返回的资料
+            let changes = {}
+            for (let key of Object.keys(body)) {
+                let before = originalBook[key] ?? null
+                if (before === "") before = null
+                if (body[key] !== before) changes[key] = body[key]
+            }
+            if (Object.keys(changes).length === 0) {
+                formError = "没有修改内容"
+                return
+            }
+            sendWrite("PATCH", "/api/v1/books/" + selectedBook.id, changes)
+        } else {
+            sendWrite("POST", "/api/v1/books", body)
+        }
     }
 
-    // 当组件（页面）加载完成时，自动执行 refreshBooks() 查询一次
-    Component.onCompleted: refreshBooks()
+    function sendWrite(method, path, body) {
+        if (busy) return
+        formError = ""
+        feedback = ""
+        writeMethod = method
+        writeId = ApiClient.request(method, path, {}, body, true)
+    }
 
-
-
-    // 绘制界面
-
-    ColumnLayout {
-        anchors.fill: parent //布局填满整个页面
-        anchors.margins: 15 //页面四周留出 15 像素的边距
-        spacing: 8 // 内部元素之间的间距为 8 像素
-
-        // 标题
-        Label {
-            text: "管理员 - 图书管理"
-            font.pixelSize: 24 //字体大小
-            font.bold: true //是否为粗体
-        }
-
-        // 提示标签，只有当 demoMode 为 true 时才可见
-        Label {
-            visible: page.demoMode
-            text: "当前为本地演示模式，未连接数据库"
-            color: "#a66a00"
-        }
-
-        // 查询输入框和按钮
-
-        //RowLayout是水平布局
-        RowLayout {
-            Layout.fillWidth: true // 占满整行宽度
-
-            //搜索输入框
-            TextField {
-                id: searchInput
-                Layout.fillWidth: true // 占满整行宽度
-                placeholderText: "输入书名或 ISBN"
-
-                // 按回车也能查询
-                onAccepted: page.refreshBooks()
-            }
-
-            Button {
-                text: "查询"
-                enabled: !page.loading// 如果正在 loading，按钮禁用（变灰）
-                onClicked: page.refreshBooks() //点击时查询
-            }
-        }
-
-        RowLayout {
-            visible: !page.demoMode
-            Button {
-                text: "上一页"
-                enabled: !page.loading && page.errorMessage === "" && page.currentPage > 1
-                onClicked: page.refreshBooks(page.currentPage - 1)
-            }
-            Label { text: page.currentPage + " / " + page.totalPages }
-            Button {
-                text: "下一页"
-                enabled: !page.loading && page.errorMessage === "" && page.currentPage < page.totalPages
-                onClicked: page.refreshBooks(page.currentPage + 1)
-            }
-            Button {
-                text: "重试"
-                visible: page.errorMessage !== ""
-                enabled: !page.loading
-                onClicked: page.refreshBooks()
-            }
-        }
-        // 下面这组按钮只用于测试页面状态
-        // 真实联网完成后可以隐藏
-        RowLayout {
-            visible: page.demoMode
-            Layout.fillWidth: true
-
-            Button {
-                text: "测试空数据"
-                onClicked: page.showBooks([])
-            }
-
-            Button {
-                text: "测试加载"
-                onClicked: {
-                    bookModel.clear()
-                    page.errorMessage = ""
-                    page.loading = true
+    // 区分列表、详情和写入响应，不接收其他页面的请求结果
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            if (page.detailId !== "" && id === page.detailId) {
+                page.detailId = ""
+                if (!result.ok || result.status !== 200) {
+                    console.warn("[图书详情] HTTP", result.status, result.code, result.errorKind)
+                    page.feedback = "图书详情 HTTP " + result.status + "：" + page.errorText(result)
+                    if (!page.detailEditing) page.showListDetail(page.feedback + "。以下仅为列表资料。")
+                    return
                 }
+                let book = result.body ? result.body.data : null
+                if (result.body) console.log("[详情响应字段]", Object.keys(result.body).join(", "))
+                if (book) console.log("[详情数据字段]", Object.keys(book).join(", "), "id 类型:", typeof book.id)
+                if (!book || page.normalizeId(book.id) !== page.selectedBook.id ||
+                    typeof book.title !== "string" || typeof book.author !== "string") {
+                    page.feedback = "书目详情响应格式错误，需核对真实接口字段"
+                    if (!page.detailEditing) page.showListDetail(page.feedback + "。以下仅为列表资料。")
+                    return
+                }
+                page.openEditor(book, page.detailEditing, !page.detailEditing)
+                return
             }
-
-            Button {
-                text: "测试失败"
-                onClicked: page.showError(
-                    "模拟错误：服务器连接失败"
-                )
+            if (page.writeId === "" || id !== page.writeId) return
+            page.writeId = ""
+            let expected = 200
+            if (page.writeMethod === "POST") expected = 201
+            if (page.writeMethod === "DELETE") expected = 204
+            if (!result.ok || result.status !== expected) {
+                console.warn("[书目写操作]", page.writeMethod, "HTTP", result.status, result.code, result.errorKind)
+                page.formError = page.errorText(result)
+                if (result.errorKind === "network" || result.errorKind === "json")
+                    page.formError += "；写入结果未确认，请关闭弹窗并刷新核对后再试。"
+                return
             }
-
-            Button {
-                text: "恢复数据"
-                onClicked: page.refreshBooks()
-            }
+            editor.close()
+            archiveDialog.close()
+            page.feedback = "保存成功，正在刷新列表"
+            if (page.writeMethod === "DELETE") page.feedback = "书目已归档，正在刷新列表"
+            if (page.writeMethod === "POST") page.feedback = "新增成功，可在馆藏管理中增加副本"
+            // 新增、归档后回到第一页，避免停留在已不存在的末页
+            page.loadBooks(page.writeMethod === "PATCH" ? page.currentPage : 1)
         }
+    }
 
-        // 加载动画
-        BusyIndicator {
-            running: page.loading
-            visible: page.loading
-            Layout.alignment: Qt.AlignHCenter // 水平居中
-        }
+    Component.onCompleted: loadBooks(1)
 
-        // 网络错误提示
-        Label {
-            text: page.errorMessage
-            visible: page.errorMessage !== ""
-            color: "#c62828"
-        }
+    // 图书列表及操作栏
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 20
+        spacing: 8
 
-        // 空数据提示
-        Label {
-            text: "暂无图书数据"
-            visible: !page.loading
-                     && page.errorMessage === ""
-                     && bookModel.count === 0
-        }
-
-        // 当前显示的图书数量
-        Label {
-            text: "显示图书：" + bookModel.count + " 本"
-        }
-
-        // 表头
+        Label { text: "图书管理"; font.pixelSize: 24; font.bold: true }
         RowLayout {
             Layout.fillWidth: true
-
-            Label {
-                text: "书名"
-                font.bold: true
-                Layout.preferredWidth: 220
-            }
-
-            Label {
-                text: "作者"
-                font.bold: true
-                Layout.preferredWidth: 150
-            }
-
-            Label {
-                text: "ISBN"
-                font.bold: true
+            enabled: !page.busy
+            // 直接复用 dhw 的搜索组件
+            BookSearchBar {
+                id: searchBar
                 Layout.fillWidth: true
+                onSearchRequested: function(keyword) { page.searchBooks() }
+            }
+            AdminButton {
+                text: "重置"
+                onClicked: { searchBar.keyword = ""; page.searchBooks() }
             }
         }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            enabled: !page.busy
+            AdminButton { primaryAction: true; text: "新增书目"; onClicked: page.openEditor({}, false, false) }
+            AdminButton { text: "查看详情"; enabled: page.hasSelection; onClicked: page.loadDetail(false) }
+            AdminButton { text: "编辑书目"; enabled: page.hasBookId; onClicked: page.loadDetail(true) }
+            AdminButton {
+                text: "馆藏管理"
+                enabled: page.hasBookId && page.selectedBook.status === "active"
+                onClicked: copiesDialog.openForBook(page.selectedBook.id, page.selectedBook.title)
+            }
+            AdminButton {
+                text: "归档书目"
+                enabled: page.hasBookId && page.selectedBook.status === "active"
+                onClicked: { page.formError = ""; archiveDialog.open() }
+            }
+            AdminButton { text: "刷新"; onClicked: page.loadBooks(page.currentPage) }
+        }
+        Label {
+            Layout.fillWidth: true
+            text: page.hasSelection ? "已选：" + page.selectedBook.title + (!page.hasBookId ? "（缺少有效 ID，仅可查看）" : page.selectedBook.status !== "active" ? "（未确认在架状态，暂不可归档或管理馆藏）" : "") : "点击列表中的书目进行管理"
+            elide: Text.ElideRight
+        }
+        Label { Layout.fillWidth: true; text: page.feedback; visible: text !== ""; wrapMode: Text.Wrap }
+        BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
+        Label { Layout.fillWidth: true; text: page.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
+        AdminButton { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadBooks(page.requestedPage) }
+        Label { text: "暂无匹配的图书"; visible: !page.loading && page.queryError === "" && bookModel.count === 0 }
 
-
-
-        // ListView 显示图书
-
-         // ListView 是一个滚动列表控件
         ListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.minimumHeight: 80 //最小高度
-            clip: true //裁剪超出边界的部分
-            spacing: 2 //行间距
-
-            // 指定数据模型
+            clip: true
+            spacing: 4
             model: bookModel
-
-            // delegate 是每一行的显示模板
+            visible: page.queryError === "" && !booksApi.loading
             delegate: Rectangle {
-                id: bookRow
-
-                // 声明从数据模型读取的字段
+                id: rowItem
+                required property int index
+                required property string bookId
                 required property string bookTitle
                 required property string author
                 required property string isbn
-                required property int index
-
+                required property string category
+                required property string totalCopies
+                required property string availableCopies
+                required property string bookStatus
                 width: ListView.view.width
-                height: 44
-
-                // 隔行显示浅灰色
-                color: index % 2 === 0
-                       ? "#f1f3f6" : "#ffffff"
-
-                RowLayout {
+                height: 70
+                color: page.selectedIndex === index ? "#e8f3ff" : "#f5f7fa"
+                border.color: page.selectedIndex === index ? "#409eff" : "#ebeef5"
+                radius: 6
+                ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
-
                     Label {
-                        text: bookRow.bookTitle
-                        Layout.preferredWidth: 210
-                        elide: Text.ElideRight // 如果文字太长，末尾显示省略号
-                    }
-
-                    Label {
-                        text: bookRow.author
-                        Layout.preferredWidth: 140
-                        elide: Text.ElideRight
-                    }
-
-                    Label {
-                        text: bookRow.isbn
                         Layout.fillWidth: true
+                        font.bold: true
+                        color: "#303133"
+                        text: rowItem.bookTitle + " · " + rowItem.author
                         elide: Text.ElideRight
                     }
+                    Label {
+                        Layout.fillWidth: true
+                        color: "#303133"
+                        text: "ISBN：" + (rowItem.isbn || "无") + "   分类：" + (rowItem.category || "未分类")
+                              + "   馆藏：" + rowItem.totalCopies + "   可借：" + rowItem.availableCopies
+                              + (rowItem.bookStatus === "archived" ? "   已归档" : rowItem.bookStatus === "unknown" ? "   状态未知" : "")
+                        elide: Text.ElideRight
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !page.busy
+                    onClicked: page.selectBook(rowItem.index)
                 }
             }
-
-            // 数据较多时可以滚动，显示滚动条
             ScrollBar.vertical: ScrollBar {}
         }
-
-
-
-        //本地新增图书表单
-
-        // GroupBox 是带标题边框的盒子
-        GroupBox {
-            visible: page.demoMode
-            title: "新增图书表单（演示）"
+        RowLayout {
             Layout.fillWidth: true
+            enabled: !page.busy && page.queryError === ""
+            AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadBooks(page.currentPage - 1) }
+            Label { text: page.totalPages === 0 ? "0 / 0" : page.currentPage + " / " + page.totalPages }
+            AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadBooks(page.currentPage + 1) }
+            Label { text: page.loading || page.queryError !== "" ? "未取得总数" : "共 " + page.totalBooks + " 种书目"; Layout.fillWidth: true }
+        }
+    }
 
+    // 查看、新增和编辑共用表单；提交成功后才关闭
+    Dialog {
+        id: editor
+        property bool viewOnly: false
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(620, parent.width - 30)
+        height: Math.min(540, parent.height - 30)
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        title: viewOnly ? "书目详情" : (page.editing ? "编辑书目" : "新增书目")
+
+        contentItem: ScrollView {
+            id: formScroll
+            clip: true
+            contentWidth: availableWidth
             ColumnLayout {
-                anchors.fill: parent
-                spacing: 6
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    TextField {
-                        id: titleInput
-                        placeholderText: "书名"
-                        Layout.fillWidth: true
-                    }
-
-                    TextField {
-                        id: authorInput
-                        placeholderText: "作者"
-                        Layout.fillWidth: true
-                    }
-
-                    TextField {
-                        id: isbnInput
-                        placeholderText: "ISBN"
-                        Layout.fillWidth: true
-                    }
-
-                    Button {
-                        text: "模拟添加"
-                        enabled: page.demoMode
-                        onClicked: page.addDemoBook()
-                    }
-                }
-
+                width: formScroll.availableWidth
+                spacing: 8
                 Label {
-                    text: page.formMessage
-                    color: "#b00020"
-                    visible: page.formMessage !== ""
+                    Layout.fillWidth: true
+                    visible: page.detailNote !== ""
+                    text: page.detailNote
+                    wrapMode: Text.Wrap
                 }
+                GridLayout {
+                    columns: 2
+                    Layout.fillWidth: true
+                    Label { text: "书名 *" }
+                    AdminField { id: titleInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
+                    Label { text: "作者 *" }
+                    AdminField { id: authorInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
+                    Label { text: "ISBN" }
+                    AdminField { id: isbnInput; Layout.fillWidth: true; maximumLength: 20; readOnly: editor.viewOnly || page.saving }
+                    Label { text: "出版社" }
+                    AdminField { id: publisherInput; Layout.fillWidth: true; maximumLength: 255; readOnly: editor.viewOnly || page.saving }
+                    Label { text: "分类" }
+                    AdminField { id: bookCategoryInput; Layout.fillWidth: true; maximumLength: 100; readOnly: editor.viewOnly || page.saving }
+                    Label { text: "出版日期" }
+                    AdminField { id: dateInput; Layout.fillWidth: true; maximumLength: 10; placeholderText: "YYYY-MM-DD，可留空"; readOnly: editor.viewOnly || page.saving }
+                    Label { text: "简介"; Layout.alignment: Qt.AlignTop }
+                    TextArea {
+                        id: descriptionInput
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 120
+                        wrapMode: TextEdit.Wrap
+                        readOnly: editor.viewOnly || page.saving
+                    }
+                }
+                Label { Layout.fillWidth: true; text: page.formError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
+            }
+        }
+        footer: DialogButtonBox {
+            AdminButton { text: editor.viewOnly ? "关闭" : "取消"; enabled: !page.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { primaryAction: true; text: page.saving ? "保存中…" : "保存"; visible: !editor.viewOnly; enabled: !page.saving; onClicked: page.submitBook(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        }
+    }
+
+    // DELETE 实际是归档，不物理删除历史
+    Dialog {
+        id: archiveDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(450, parent.width - 30)
+        modal: true
+        closePolicy: Popup.NoAutoClose
+        title: "确认归档书目"
+        contentItem: ColumnLayout {
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "确认归档《" + (page.selectedBook.title ?? "") + "》？历史记录保留，仍有借出副本时服务器将拒绝。" }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b3261e"; text: page.formError; visible: text !== "" }
+        }
+        footer: DialogButtonBox {
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: archiveDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: "确认归档"; enabled: !page.saving && page.hasBookId && page.selectedBook.status === "active"; onClicked: page.sendWrite("DELETE", "/api/v1/books/" + page.selectedBook.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        }
+    }
+
+    BookCopiesDialog {
+        id: copiesDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        onClosed: {
+            if (copiesDialog.changed) {
+                page.feedback = "馆藏操作结束，正在重新查询书目数量"
+                page.loadBooks(page.currentPage)
             }
         }
     }

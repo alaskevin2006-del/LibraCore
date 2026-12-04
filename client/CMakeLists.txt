@@ -23,6 +23,9 @@ qt_add_executable(appclient
 
 qt_add_qml_module(appclient
     URI client
+    SOURCES
+        AdminCsvWriter.h
+        AdminCsvReader.h
     QML_FILES
         qml/Main.qml
         qml/reader/ReaderHome.qml
@@ -41,12 +44,20 @@ qt_add_qml_module(appclient
         qml/components/BorrowConfirmDialog.qml
         qml/reader/ReaderBooksPage.qml
         qml/admin/AdminHome.qml
+        qml/admin/AdminIndexPage.qml
+        qml/admin/AdminCsvImportPage.qml
+        qml/admin/AdminButton.qml
+        qml/admin/AdminField.qml
+        qml/admin/AdminChart.qml
         qml/components/BookSearchBar.qml
         qml/components/BookListView.qml
         qml/components/BookCard.qml
         qml/components/BookGridView.qml
         qml/admin/AdminBooksPage.qml
+        qml/admin/BookCopiesDialog.qml
         qml/admin/AdminReadersPage.qml # 注册读者管理页面并打包到客户端资源。
+        qml/admin/AdminLoansPage.qml
+        QML_FILES qml/admin/AdminIndexPage.qml
         # qml/components/ 下的公共组件在此注册
     # 注意：QML 文件放在 qml/ 子目录时，与模块 URI 的映射由 DHW/HYQ 按需调整
     # （可用 set_source_files_properties(... QT_RESOURCE_ALIAS ...)，或拆成 client.reader / client.admin 子模块）
@@ -69,7 +80,7 @@ set_target_properties(appclient PROPERTIES
     MACOSX_BUNDLE TRUE
     WIN32_EXECUTABLE TRUE
 )
-
+target_include_directories(appclient PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(appclient
     PRIVATE Qt6::Quick Qt6::Network
 )
