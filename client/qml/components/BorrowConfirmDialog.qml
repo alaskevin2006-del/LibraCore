@@ -1,7 +1,32 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
-// 借阅确认弹窗：应还日期规则由团队确认后实现。
-// 结构占位，暂不实现界面和业务。
 Dialog {
+    id: root
+    property var book: ({})
+    property bool previewMode: false
+    title: "确认借阅"
+    modal: true
+    width: Math.min(440, parent.width - 32)
+    anchors.centerIn: parent
+    background: Rectangle { color: "white"; radius: 12; border.color: "#e4e8ef" }
+    contentItem: ColumnLayout {
+        spacing: 16
+        Label { Layout.fillWidth: true; text: "即将借阅：《" + (root.book.title || "暂无书名") + "》"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 16 }
+        Label { Layout.fillWidth: true; text: "作者：" + (root.book.author || "暂无作者"); textFormat: Text.PlainText; wrapMode: Text.Wrap }
+        Label { text: "当前可借：" + (root.book.available_copies || 0) + " 本" }
+
+    }
+    footer: DialogButtonBox {
+        Button { text: "取消"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+        Button {
+            id: confirmButton
+            text: root.previewMode ? "确认模拟借阅" : "确认借阅"
+            enabled: root.previewMode && Number(root.book.available_copies) > 0
+            DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            contentItem: Text { text: confirmButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            background: Rectangle { radius: 8; color: confirmButton.enabled ? "#2999d5" : "#a0cfff" }
+        }
+    }
 }

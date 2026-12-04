@@ -1,12 +1,15 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../components"
 
 // 独立详情页：接收外层传入的图书数据，只显示信息和发出返回信号。
 Page {
     id: detailPage
     property var book: ({})
     property bool borrowed: false
+    property bool previewMode: false
+    signal borrowRequested(var book)
     property var favoriteStore: null
     property string returnLabel: "图书大厅"
     signal backRequested()
@@ -98,7 +101,8 @@ Page {
                         RowLayout {
                             Button {
                                 id: borrowButton
-                                text: detailPage.borrowed ? "已借阅" : "借阅（待接入）"
+                                text: detailPage.borrowed ? "已借阅" : "借阅"
+                                enabled: !detailPage.borrowed && Number(detailPage.book.available_copies) > 0
                                 Layout.minimumWidth: 160
                                 Layout.maximumWidth: 160
                                 Layout.preferredWidth: 160
@@ -120,7 +124,7 @@ Page {
                                     border.color: "#2999d5"
                                     border.width: 1
                                 }
-                                onClicked: actionDialog.open()
+                                onClicked: borrowDialog.open()
                             }
                             Button {
                                 id: favoriteButton
@@ -187,12 +191,10 @@ Page {
             }
         }
     }
-    Dialog {
-        id: actionDialog
-        anchors.centerIn: parent
-        title: "功能尚未接入"
-        modal: true
-        standardButtons: Dialog.Ok
-        Label { text: "借阅功能尚未接入。" }
+    BorrowConfirmDialog {
+        id: borrowDialog
+        book: detailPage.book
+        previewMode: detailPage.previewMode
+        onAccepted: detailPage.borrowRequested(detailPage.book)
     }
 }

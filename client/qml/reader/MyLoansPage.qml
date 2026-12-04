@@ -6,6 +6,7 @@ Page {
     id: root
     // 先用于页面展示，后续由外层传入借阅记录。
     property var loans: []
+    property bool previewMode: false
     property string keyword: ""
     property string statusFilter: "全部"
     readonly property int activeCount: loans.filter(loan => loan.status === "active").length
@@ -15,7 +16,7 @@ Page {
             || (statusFilter === "已归还" && loan.status === "returned")
         return matchesStatus && String(loan.book_title || "").toLowerCase().includes(keyword.trim().toLowerCase())
     })
-    signal bookRequested(var loan)
+    signal bookRequested(var book)
     background: Rectangle { color: "#f7f7f9" }
 
     ColumnLayout {
@@ -33,6 +34,12 @@ Page {
                 Label { Layout.alignment: Qt.AlignHCenter; text: "我的借阅"; font.pixelSize: 23; font.bold: true; color: "#303133" }
                 Label { text: "记录每一次与好书的相遇。"; font.pixelSize: 12; color: "#909399" }
             }
+        }
+        Label {
+            visible: root.previewMode
+            text: "开发预览：以下为演示记录，不代表真实借阅。"
+            color: "#909399"
+            font.pixelSize: 12
         }
         RowLayout {
             Layout.fillWidth: true
@@ -166,9 +173,10 @@ Page {
                                 width: records.width * 0.144
                                 height: 54
                                 text: "查看详情"
+                                enabled: !!loanRow.modelData.book
                                 flat: true
                                 contentItem: Text { text: "查看详情"; color: "#409eff"; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
-                                onClicked: root.bookRequested(loanRow.modelData)
+                                onClicked: root.bookRequested(loanRow.modelData.book)
                             }
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#ebeef5" }

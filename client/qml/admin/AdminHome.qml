@@ -4,6 +4,7 @@ import QtQuick.Layouts // 自动布局。
 
 Page { // 管理员首页与两个业务页面的导航容器。
     id: adminHome // 导航状态所属对象。
+    signal logoutRequested()
     property string currentSection: "home" // home、books、readers 对应首页、图书、读者。
     readonly property var activePage: pageLoader.item // Loader 可加载不同页面，用动态类型访问公共 saving 属性。
     readonly property bool childSaving: activePage ? Boolean(activePage.saving) : false // 写请求期间禁止在此导航销毁业务页面。
@@ -16,6 +17,7 @@ Page { // 管理员首页与两个业务页面的导航容器。
             Layout.fillWidth: true // 导航占满宽度。
             spacing: 8 // 按钮间隔。
             enabled: !adminHome.childSaving // 提交未结束时保留页面和响应处理器。
+            Button { text: "退出登录"; onClicked: adminHome.logoutRequested() }
             Button { text: "管理员首页"; onClicked: adminHome.currentSection = "home" } // 返回欢迎页。
             Button { text: "图书管理"; onClicked: adminHome.currentSection = "books" } // 打开现有图书 CRUD。
             Button { text: "读者管理"; onClicked: adminHome.currentSection = "readers" } // 打开新读者 CRUD。
