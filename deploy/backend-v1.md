@@ -1,5 +1,7 @@
 # 完整后端部署与数据维护
 
+**现有服务器已于 2026-12-07 上线完整后端**，公网地址保持不变。实际采用 `compose.backend-host.yaml` 及已有数据库/HTTPS入口，见 [服务器交付报告](../docs/reports/backend-deployment-20261207.md)。下文独立 Compose 为新环境模板，不能直接在已有18081端口的服务器盲目执行。
+
 ## 部署隔离
 
 新配置为 `compose.backend.yaml`，项目名 `libracore_backend_v1`、独立数据卷及网络、宿主回环端口默认 18081。它不复用第八周数据库卷，不启动或修改共用 Caddy，不占用公网 80/443。数据库不发布宿主端口。

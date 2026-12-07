@@ -71,6 +71,9 @@ Output transact(drogon::orm::DbClient &db, const Input &in, Policy policy,
         require(bool(tx), 503, "SERVICE_UNAVAILABLE", "No database connection available");
         Output result;
         try {
+            // Set on the transaction's exact connection, not an arbitrary pooled connection.
+            // Existing hosts can use Asia/Shanghai globally; never change their global timezone.
+            tx->execSqlSync("SET time_zone = '+00:00'");
             Repository repo(*tx);
             Service service(repo, policy);
             result = service.execute(in);

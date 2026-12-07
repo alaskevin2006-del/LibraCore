@@ -1,0 +1,14 @@
+{
+  "counts": {
+    "users": 5,
+    "books": 16,
+    "book_copies": 44,
+    "borrow_records": 3,
+    "sessions": 0
+  },
+  "copy_loan_invariant": 0,
+  "restore_verified": true,
+  "unchanged_other_containers": 19,
+  "database_ports_public": false,
+  "api_loopback_only": true
+}

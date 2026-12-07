@@ -1,0 +1,33 @@
+name: libracore_backend_v1
+services:
+  backend:
+    image: libracore-backend:20261207
+    container_name: libracore-backend
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 0.75
+    env_file: /srv/libracore/runtime/config/backend-v1.env
+    environment:
+      LIBRA_BIND: 0.0.0.0
+      TZ: UTC
+    ports: ["127.0.0.1:18082:8080"]
+    networks: [db, front]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    healthcheck:
+      test: [CMD-SHELL, "curl -fsS http://127.0.0.1:8080/ready >/dev/null"]
+      interval: 15s
+      timeout: 8s
+      retries: 5
+networks:
+  db:
+    external: true
+    name: libracore_db
+  front:
+    external: true
+    name: libracore_front

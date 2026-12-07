@@ -1,0 +1,6 @@
+**
+!server/
+!server/backend/
+!server/backend/**
+!deploy/
+!deploy/Dockerfile.backend-host

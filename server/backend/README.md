@@ -1,5 +1,7 @@
 # LibraCore 完整后端 v1
 
+**公网已部署（2026-12-07）**：`https://124.221.230.69:18444`。准确路径、账号交付方式及迁移/验收记录见 [服务器交付报告](../../docs/reports/backend-deployment-20261207.md)。
+
 本目录是 LKX + ZYJ 的完整业务实现。第八周源文件保留在 `server/src`，选择旧目标需 `-DLIBRA_BUILD_WEEK8=ON`。新服务只使用 `database/v1/schema.sql`，不能连接旧表结构。
 
 ## 构建与验证

@@ -1,0 +1,8 @@
+{
+  "books": 15,
+  "copies": 43,
+  "users": 4,
+  "loans": 2,
+  "quarantined": 2,
+  "source_unchanged": true
+}
