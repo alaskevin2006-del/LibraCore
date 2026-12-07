@@ -1,0 +1,23 @@
+FROM ubuntu:24.04 AS build
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential cmake git ca-certificates libjsoncpp-dev uuid-dev \
+    zlib1g-dev libssl-dev libmariadb-dev && rm -rf /var/lib/apt/lists/*
+RUN git clone --recursive https://github.com/drogonframework/drogon.git /opt/drogon \
+    && cd /opt/drogon && git checkout a22956b82b6b221ceeff83913c3014ce0d048555 \
+    && git submodule update --init --recursive \
+    && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_EXAMPLES=OFF \
+       -DBUILD_CTL=OFF -DBUILD_TESTING=OFF -DBUILD_MYSQL=ON \
+    && cmake --build build -j2 && cmake --install build
+COPY server/backend /src/backend
+RUN cmake -S /src/backend -B /build -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    && cmake --build /build -j2
+FROM ubuntu:24.04
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libjsoncpp25 libuuid1 zlib1g libssl3t64 libmariadb3 curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* && useradd --uid 10001 --create-home libra
+COPY --from=build /build/libracore-server /build/libracore-admin /usr/local/bin/
+USER 10001:10001
+WORKDIR /tmp
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/libracore-server"]

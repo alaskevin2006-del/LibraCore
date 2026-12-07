@@ -1,0 +1,54 @@
+name: libracore_backend_v1
+services:
+  mysql:
+    image: mysql:8.0
+    command: ["--default-time-zone=+00:00"]
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a separate root password}
+      MYSQL_DATABASE: libracore_v1
+      MYSQL_USER: libra_backend
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set an application database password}
+    volumes:
+      - backend_data:/var/lib/mysql
+      - ../database/v1/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks: [database]
+    healthcheck:
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u libra_backend libracore_v1 -e "SELECT version FROM schema_version WHERE version=1" >/dev/null 2>&1']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  server:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: mysql
+      MYSQL_DATABASE: libracore_v1
+      MYSQL_USER: libra_backend
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set an application database password}
+      LIBRA_BIND: 0.0.0.0
+      LIBRA_LOAN_DAYS: ${LIBRA_LOAN_DAYS:-30}
+      LIBRA_LOAN_LIMIT: ${LIBRA_LOAN_LIMIT:-5}
+      LIBRA_SESSION_SECONDS: ${LIBRA_SESSION_SECONDS:-3600}
+    ports: ["127.0.0.1:${BACKEND_LOCAL_PORT:-18081}:8080"]
+    networks: [database, api]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:8080/ready]
+      interval: 10s
+      timeout: 8s
+      retries: 5
+networks:
+  database:
+    internal: true
+  api:
+volumes:
+  backend_data:

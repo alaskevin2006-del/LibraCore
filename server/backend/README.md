@@ -1,0 +1,51 @@
+# LibraCore 完整后端 v1
+
+本目录是 LKX + ZYJ 的完整业务实现。第八周源文件保留在 `server/src`，选择旧目标需 `-DLIBRA_BUILD_WEEK8=ON`。新服务只使用 `database/v1/schema.sql`，不能连接旧表结构。
+
+## 构建与验证
+
+Linux/WSL，C++17、CMake、Drogon 1.9.11（MySQL 驱动）、OpenSSL 3、JsonCpp、UUID、zlib、MariaDB/MySQL 客户端库。依赖构建步骤见 `deploy/Dockerfile.backend`。
+
+从仓库根目录执行：
+
+```bash
+cmake -S server/backend -B build/backend -DCMAKE_BUILD_TYPE=Release
+cmake --build build/backend -j2
+ctest --test-dir build/backend --output-on-failure
+python3 tests/backend/integration.py build/backend
+```
+
+集成测试自动创建独立临时数据库、随机密码与空闲端口，不访问已有实例。Python 依赖见 `tests/backend/requirements.txt`；默认需要 `mariadb-install-db`、`mariadbd`、`mariadb`、`mariadb-dump`。设置 `MYSQL_TEST_BASE` 为官方 MySQL 8 Linux 发行目录可测试真实 MySQL 8；需保证其动态库可加载。
+
+从 `server` 构建也可，产物在构建目录的 `backend/` 子目录；以上集成脚本的参数必须指向含两个可执行文件的目录。
+
+## 初始化与运行
+
+1. 用管理账号在**独立新库**初始化 `database/v1/schema.sql`。数据库时区必须是 `+00:00`。不自动 DROP、TRUNCATE，不自动升级旧库。
+2. 测试/演示可额外导入 `database/v1/seed.sql`（15 个虚构书目、30 个副本，无默认密码）。脚本只执行一次。
+3. 给应用账号此库的 SELECT/INSERT/UPDATE/DELETE 权限；不用 root 运行应用。
+4. 设置 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_DATABASE`、`MYSQL_USER`、`MYSQL_PASSWORD`；默认主机为 127.0.0.1、端口 3306、库名 libracore_v1，用户名密码必填。
+5. 管理员通过离线工具创建：在安全终端设置 `LIBRA_ADMIN_USERNAME`、`LIBRA_ADMIN_PASSWORD`、可选 `LIBRA_ADMIN_NAME` 后运行 `build/backend/libracore-admin`。用完清除这三个变量。不得把真实值写到脚本或仓库。
+6. 运行 `build/backend/libracore-server`。默认只监听 127.0.0.1:8080，可通过 `LIBRA_BIND`、`LIBRA_PORT` 配置。
+
+`GET /health` 是存活检查；`GET /ready` 验证数据库和 schema_version。凭证、端口、借阅策略格式错误会启动失败。
+
+## 功能与规则
+
+- 完整覆盖原 API 草案的登录、当前账号、书目/副本/读者管理、借还和记录查询；正式实现契约见 `api/backend-v1.yaml`。
+- `GET /api/books` 保留旧查询地址；新 JSON 按完整草案字段，`published_on` 替代旧实验中的 `publish_year`。旧端完整联调仍需前端成员完成。
+- 借期默认 30 天、有效借阅最多 5 本、登录有效期 3600 秒；分别由 `LIBRA_LOAN_DAYS`、`LIBRA_LOAN_LIMIT`、`LIBRA_SESSION_SECONDS` 配置。
+- 读者只能借还自己记录；管理员代办须提供 reader_id。读者传 reader_id 被拒绝；管理员不能当作读者借书。
+- 归档书目连同可借副本退藏；存在借出副本不能归档。归档后列表隐藏，按 ID 可访问历史。副本列表包含退藏副本，计数只包含未退藏副本。
+- 读者禁用须先归还，禁用使全部会话失效；可重新启用，历史保留。密码、角色不能通过 Reader PATCH 修改。
+- ISBN 可空，非空时全库唯一，作为不透明书号（演示数据允许 DEMO 编号）；用户名、条码区分大小写且全库唯一。
+- 扩展：退出登录、管理员统计、JSON 批量导入（1–100 条，全成功或全回滚）、分页导出、`overdue=true` 逾期筛选。导出响应与书目列表一致，按 meta 遍历页；导入只接受 BookCreate 字段，导出回导前去除 id/status/计数/created_at。
+- 请求体最大 1 MiB；列表默认 20、最多 100；两条工作线程、等待队列 64，满则 503；登录按直接对端 IP 每分钟最多 30 次。反代后此限制共享，适合小组演示规模。
+
+## 错误与日志
+
+错误使用 application/problem+json；客户端按 `code` 分支，`trace_id`/`X-Request-ID` 可关联应用日志。数据库异常不会输出原始 SQL。当前固定版 Drogon 的原始框架日志整体禁用，避免驱动泄漏绑定值；应用自身记录脱敏错误码，这是安全与诊断能力的明确取舍。
+
+若提交未确认，返回 503，但不能断言数据库没有提交。查询资源状态后再决定是否重试；系统未实现通用 Idempotency-Key。
+
+教学过程见 `docs/learning/backend-development.md`，现场记录见 `docs/learning/development-log.md`。部署切换与旧库边界见 `deploy/backend-v1.md`。

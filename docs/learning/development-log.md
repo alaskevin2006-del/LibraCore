@@ -1,0 +1,44 @@
+# 后端开发现场记录
+
+## 2026-11-20：检查与初始设计
+
+- 工作分支为 `lkx`，开始时已有未提交的第八周后端及部署文件。保留这些内容，不重置、不覆盖客户端。
+- 阅读 README、周计划、完整 API 草案、现有 Controller/Adapter、固定提交 ZYJ Repository 与 SQL。
+- 当前数据库目录仅有占位 SQL；实际查询依赖 `build/dependencies/zyj`。旧模型无 book_copies，借阅关联 book_id，不能兑现完整接口的副本借还语义。
+- 决策：保留第八周目标，新增独立 `server/backend` 完整后端目标与 `database/v1` 脚本。复用 Drogon、环境配置方式、参数化查询、错误结构和分页约定；不把旧数据库原地改成新模型。
+- 初始方案：C++17；Controller → Service → Repository；有界工作线程执行同步数据库事务，HTTP 事件循环不等待 SQL/密码计算；提交回调确认后才返回成功。
+- 认证采用随机 opaque token，数据库只保存 token 摘要；密码用 OpenSSL scrypt。统一 users 表，读者 ID 等于登录 ID。
+- 借期先实现可配置 30 天、最多 5 本；不增加续借/罚金。采用统一书目→读者→副本→借阅锁顺序，库存由副本聚合，不维护容易漂移的冗余计数。
+- 纳入统计、JSON 批量导入导出、逾期查询；保留 CSV 作为调用端转换选项。新增功能单独记录扩展契约，不修改客户端。
+- 验证环境：本机 WSL 已有 Drogon、CMake、MariaDB；尚未发现 Docker。MariaDB 测试不能冒充 MySQL 8 验收。
+
+## 首次构建与环境修正
+
+- 首次 C++ 构建成功，但出现 `-Wdangling-reference`（分页参数临时 initializer_list）和 `-Wmisleading-indentation`（压缩书写的循环后 return）。将分页参数改成具名数组，随后统一格式化新增代码，避免可读性问题。
+- 构建后的 `/tmp` 文件在下一次 WSL 启动后消失。`uptime` 显示 WSL 刚启动，`/tmp` 为 tmpfs。改用 WSL 持久目录 `/root/libracore-work/build` 存放产物；测试数据库仍在单次测试进程内使用临时目录。
+- 诊断命令 `tail -70` 被本机 uutils 拒绝，改成标准形式 `tail -n 70`。这属于环境问题，不是 C++ 编译失败。
+- 开始独立 MariaDB HTTP 集成测试；同时下载官方 MySQL 8.0.40 历史二进制，以验证真实 MySQL 引擎，而非把协议兼容视为相同实现。该版本用于兼容性实验，不作为生产版本推荐。
+
+## 第一轮集成失败与修复
+
+- 单元测试通过；真实 HTTP 测试运行至重复用户名时失败：`POST /api/v1/readers: expected 409, got 503; code=SERVICE_UNAVAILABLE`。
+- 核对固定版本 `MysqlConnection.cc::outputError()`：MySQL 驱动抛出通用 SqlError，未提供 errno/SQLSTATE，也未转换成 UniqueViolation。新增兼容映射：优先 errno=1062，旧版只检查固定 `Duplicate entry ` 前缀；绝不向客户端输出异常原文。
+- 同一源码检查发现框架在 SQL 失败时输出拼接后的 SQL。仅在应用 catch 中脱敏还不够。新增 Logging.h 屏蔽框架原始日志，应用独立记录 request/code。测试会检查凭证、token 和哈希未进入日志。
+- 代码审查发现书目锁之后再做普通 SELECT 可能读到 REPEATABLE READ 的旧快照；改为直接通过 `SELECT ... FOR UPDATE` 返回当前书目状态。这是审查发现，不是声称测试已复现。
+- MySQL 二进制在当前 Ubuntu 缺 `libaio.so.1`，系统提供 `libaio.so.1t64`；只在测试工具私有目录创建兼容链接，使用局部 LD_LIBRARY_PATH，不改系统库链接。
+
+## 并发差异：假设、证据与第二次修复
+
+- MySQL 8.0.40 首轮 33 组检查通过；MariaDB 11.8.6 并发借同一副本出现 `201×1、409×6、503×1`，未产生重复借阅，但返回语义不够稳定。
+- 最初怀疑聚合查询参与加锁，拆成单表当前读；复测仍出现同样 503，因此这次拆分不能算该失败的完整修复。
+- MariaDB 日志出现 `Got error 123 when reading table ... book_copies`。增加仅输出固定分类的诊断，确认匹配 `Record has changed since last read`，记录 `DB_ROW_CHANGED_RETRY`，不打印 SQL 或用户数据。
+- 将事务执行抽成 `transact()`，对提交前明确失败的行变化/死锁/锁等待错误先回滚，再有限重试整个事务，最多额外两次。不重试提交结果不确定的请求。
+- 修复后 MariaDB 33 组检查通过，8 个请求为 1 次 201、7 次 409；相同读者抢不同书目仍受借阅上限约束。
+- 后续增加实际 OpenAPI 响应校验与 29 个路由覆盖检查，并将 MySQL/MariaDB 日志隔离到不同目录，避免互相覆盖。
+
+## 最终验证与交付
+
+- 从 `server` 默认入口重新进行 Release 构建，CTest 通过；Release 构建日志无 warning/error。原第八周目标也重新构建成功。
+- 最终 Release 产物分别在 MySQL 8.0.40 和 MariaDB 11.8.6 通过 35 组检查，涵盖 29 个操作、响应 schema、扩展接口权限、退藏后拒借、回滚、并发、重启及真实备份恢复。
+- 输出 `api/backend-v1.yaml`、运行/部署说明、数据字典、CI 工作流、详细教学文档与交付报告。CI 未推送运行；Docker 未实际构建运行，不标为通过。
+- 检查客户端初始哈希清单：变更 0。未连接或修改现有服务器。保留原有未提交文件，不提交或推送仓库。
