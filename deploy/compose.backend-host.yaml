@@ -1,7 +1,7 @@
 name: libracore_backend_v1
 services:
   backend:
-    image: libracore-backend:20261207
+    image: libracore-backend:20261208
     container_name: libracore-backend
     restart: unless-stopped
     mem_limit: 512m

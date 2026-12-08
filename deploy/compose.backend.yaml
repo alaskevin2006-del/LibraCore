@@ -12,6 +12,7 @@ services:
     volumes:
       - backend_data:/var/lib/mysql
       - ../database/v1/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../database/v1/migrations/002_reader_services.sql:/docker-entrypoint-initdb.d/02-reader-services.sql:ro
     networks: [database]
     healthcheck:
       test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u libra_backend libracore_v1 -e "SELECT version FROM schema_version WHERE version=1" >/dev/null 2>&1']

@@ -123,7 +123,7 @@ def main():
             db = start_db()
             database_version = sql('SELECT VERSION();')
             sql('CREATE DATABASE libracore_v1 CHARACTER SET utf8mb4;')
-            for name in ('schema.sql', 'seed.sql'):
+            for name in ('schema.sql', 'migrations/002_reader_services.sql', 'seed.sql'):
                 sql('USE libracore_v1;\n' + (ROOT / 'database/v1' / name).read_text())
             sql(f"CREATE USER 'backend_test'@'127.0.0.1' IDENTIFIED BY '{password}'; GRANT SELECT,INSERT,UPDATE,DELETE ON libracore_v1.* TO 'backend_test'@'127.0.0.1';")
             env = dict(os.environ, MYSQL_USER='backend_test', MYSQL_PASSWORD=password, MYSQL_DATABASE='libracore_v1',
@@ -236,6 +236,41 @@ def main():
             check('injected mid-transaction SQL failure restores copy', sql('SELECT status FROM libracore_v1.book_copies WHERE id=3') == 'available')
             admin_loan = request('/api/v1/loans', 'POST', {'copy_id': '3', 'reader_id': readers[1]['id']}, admin, 201)[1]['data']
             request('/api/v1/loans/' + admin_loan['id'] + '/return', 'POST', token=admin, expected=200)
+            # Reader-facing extensions: real persistence, ownership and revocation.
+            updated = request('/api/v1/me', 'PATCH', {'display_name': 'New reader', 'email': 'reader@example.org'}, reader_b, 200)[1]['data']
+            check('self profile update preserves role', updated['role'] == 'reader' and updated['email'] == 'reader@example.org')
+            request('/api/v1/me', 'PATCH', {'role': 'admin'}, reader_b, 422)
+            for _ in range(2): request('/api/v1/me/favorites', 'POST', {'book_id':'1'}, reader_b, 200)
+            check('favorites are idempotent and private', request('/api/v1/me/favorites', token=reader_b, expected=200)[1]['meta']['total']==1 and request('/api/v1/me/favorites', token=reader_a, expected=200)[1]['meta']['total']==0)
+            request('/api/v1/me/favorites/1', 'DELETE', token=reader_a, expected=204)
+            check('another reader cannot remove favorites', request('/api/v1/me/favorites', token=reader_b, expected=200)[1]['meta']['total']==1)
+            request('/api/v1/me/favorites/1', 'DELETE', token=reader_b, expected=204)
+            request('/api/v1/announcements', 'POST', {'title':'Notice','body':'Hello'}, reader_b, 403)
+            notice=request('/api/v1/announcements', 'POST', {'title':'Notice','body':'Hello'}, admin, 201)[1]['data']
+            np='/api/v1/announcements/'+notice['id']
+            request(np, expected=200)
+            request(np, 'PATCH', {'body':'Updated'}, admin, 200)
+            check('published announcements visible publicly', request('/api/v1/announcements', expected=200)[1]['data'][0]['body']=='Updated')
+            request(np, 'DELETE', token=admin, expected=204)
+            request(np, expected=404)
+            second=login('reader-b',reader_password)
+            request('/api/v1/me/password','POST',{'current_password':'wrong','new_password':'new-password-test'},reader_b,403)
+            request('/api/v1/me/password','POST',{'current_password':reader_password,'new_password':'new-password-test'},reader_b,204)
+            request('/api/v1/me',token=second,expected=401)
+            request('/api/v1/me',token=reader_b,expected=401)
+            request('/api/v1/auth/login','POST',{'username':'reader-b','password':reader_password},expected=401)
+            reader_b=login('reader-b','new-password-test')
+            check('password change revokes all sessions and old password', True)
+            if os.environ.get('LIBRA_QT_RUNNER'):
+                qt_env = dict(os.environ, QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software',
+                              LIBRACORE_API_URL=f'http://127.0.0.1:{http_port}',
+                              LIBRA_TEST_ADMIN_PASSWORD=admin_password, LIBRA_TEST_READER_PASSWORD='new-password-test')
+                qt = subprocess.run([os.environ['LIBRA_QT_RUNNER'], '-input', str(ROOT/'tests/client')],
+                                    env=qt_env, text=True, capture_output=True, timeout=180)
+                (logs/'qt.log').write_text(qt.stdout+qt.stderr)
+                check('real Qt pages and borrow confirmation against live database', qt.returncode==0)
+                reader_b = login('reader-b', 'new-password-test')  # GUI password test revoked the earlier session.
+
             request('/api/v1/auth/logout', 'POST', token=reader_b, expected=204)
             request('/api/v1/me', token=reader_b, expected=401)
             sql("UPDATE libracore_v1.sessions SET expires_at=DATE_SUB(UTC_TIMESTAMP(),INTERVAL 1 SECOND)")
@@ -251,7 +286,7 @@ def main():
                                               '-uroot', '--single-transaction', '--no-tablespaces', 'libracore_v1'], text=True)
             sql('CREATE DATABASE libracore_restore CHARACTER SET utf8mb4;')
             sql('USE libracore_restore;\n' + backup)
-            table_counts = ['users', 'books', 'book_copies', 'borrow_records', 'sessions']
+            table_counts = ['users', 'books', 'book_copies', 'borrow_records', 'sessions', 'favorites', 'announcements']
             check('backup restored into separate database', all(
                 sql(f'SELECT COUNT(*) FROM libracore_v1.{table}') == sql(f'SELECT COUNT(*) FROM libracore_restore.{table}')
                 for table in table_counts) and sql(invariant.replace('libracore_v1', 'libracore_restore')) == '0')
@@ -283,7 +318,7 @@ def main():
             check('startup without credentials fails', failure.returncode != 0)
             expected_operations = {(path, method) for path, item in contract.spec['paths'].items()
                                    for method in item if method in ('get', 'post', 'patch', 'delete')}
-            check('all 29 contract operations exercised', contract.seen == expected_operations)
+            check('all contract operations exercised', contract.seen == expected_operations)
             server_log.flush()
             log_text = (logs / 'server.log').read_text()
             password_hashes = sql('SELECT password_hash FROM libracore_v1.users').splitlines()
@@ -294,7 +329,7 @@ def main():
                     proc.terminate(); proc.wait(timeout=20)
             db_log.close(); server_log.close()
     report = {'tested_at_utc': datetime.now(timezone.utc).isoformat(), 'database': database_version,
-              'passed': len(checks), 'checks': checks, 'scope': 'isolated local HTTP + real SQL; no public deployment or Qt acceptance'}
+              'passed': len(checks), 'checks': checks, 'scope': 'isolated local HTTP + real SQL', 'qt_exercised': bool(os.environ.get('LIBRA_QT_RUNNER'))}
     target = ROOT / 'tests/backend' / ('results-mysql8.json' if mysql_base else 'results-mariadb.json')
     target.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
     print(f'Passed {len(checks)} checks; {target}')

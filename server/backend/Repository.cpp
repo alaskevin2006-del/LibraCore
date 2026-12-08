@@ -5,7 +5,8 @@ namespace libra::backend {
 namespace {
 Json::Value rowJson(const drogon::orm::Row &row) {
     static const std::set<std::string> counts = {"total_copies", "available_copies", "total",
-                                                 "active",       "overdue",          "count"};
+                                                 "active",       "overdue",          "count",
+                                                 "book_total",   "reader_total"};
     Json::Value out(Json::objectValue);
     for (size_t i = 0; i < row.size(); ++i) {
         auto f = row[i];
@@ -44,6 +45,11 @@ const std::string bookSelect =
     "SELECT b.*, (SELECT COUNT(*) FROM book_copies c WHERE c.book_id=b.id AND c.status<>'retired') "
     "total_copies, (SELECT COUNT(*) FROM book_copies c WHERE c.book_id=b.id AND "
     "c.status='available') available_copies FROM books b ";
+const std::string loanSelect =
+    "SELECT l.id,l.copy_id,l.reader_id,l.status,l.borrowed_at,l.due_at,l.returned_at,"
+    "c.book_id,c.barcode,b.title,b.author,u.display_name reader_name "
+    "FROM borrow_records l JOIN book_copies c ON c.id=l.copy_id "
+    "JOIN books b ON b.id=c.book_id JOIN users u ON u.id=l.reader_id ";
 std::string pattern(const std::string &value) {
     std::string s = "%";
     for (char c : value) {
@@ -139,7 +145,9 @@ Json::Value Repository::user(const std::string &id, bool lock) {
         std::string("SELECT * FROM users WHERE id=?") + (lock ? " FOR UPDATE" : ""), id));
 }
 Json::Value Repository::byUsername(const std::string &name) {
-    auto r = db_.execSqlSync("SELECT * FROM users WHERE username=?", name);
+    // Serialize login with password changes/disable so an old password cannot create a
+    // new session after a concurrent revocation has committed.
+    auto r = db_.execSqlSync("SELECT * FROM users WHERE username=? FOR UPDATE", name);
     return r.empty() ? Json::Value() : rowJson(r[0]);
 }
 Json::Value Repository::readers(const Input &in) {
@@ -187,6 +195,8 @@ unsigned Repository::activeLoans(const std::string &reader) {
         .size();
 }
 Json::Value Repository::loan(const std::string &id, bool lock) {
+    if (!lock)
+        return first(db_.execSqlSync(loanSelect + "WHERE l.id=?", id));
     return first(db_.execSqlSync(
         std::string("SELECT id,copy_id,reader_id,status,borrowed_at,due_at,returned_at FROM "
                     "borrow_records WHERE id=?") +
@@ -201,16 +211,15 @@ Json::Value Repository::loans(const Input &in, const std::string &reader) {
             "Invalid loan status");
     require(overdue.empty() || overdue == "true" || overdue == "false", 400, "BAD_REQUEST",
             "Invalid overdue flag");
-    std::string where = "FROM borrow_records WHERE (?='' OR reader_id=?) AND (?='' OR status=?) "
-                        "AND (?<>'true' OR (status='active' AND due_at<UTC_TIMESTAMP())) ";
-    auto n = db_.execSqlSync("SELECT COUNT(*) total " + where, reader, reader, status, status,
-                             overdue)[0]["total"]
+    std::string where = "WHERE (?='' OR l.reader_id=?) AND (?='' OR l.status=?) "
+                        "AND (?<>'true' OR (l.status='active' AND l.due_at<UTC_TIMESTAMP())) ";
+    auto n = db_.execSqlSync("SELECT COUNT(*) total FROM borrow_records l " + where, reader, reader,
+                             status, status, overdue)[0]["total"]
                  .as<uint64_t>();
-    return pageResult(rowsJson(db_.execSqlSync(
-                          "SELECT id,copy_id,reader_id,status,borrowed_at,due_at,returned_at " +
-                              where + "ORDER BY id DESC LIMIT ? OFFSET ?",
-                          reader, reader, status, status, overdue, p.size, p.offset())),
-                      n, p);
+    return pageResult(
+        rowsJson(db_.execSqlSync(loanSelect + where + "ORDER BY l.id DESC LIMIT ? OFFSET ?", reader,
+                                 reader, status, status, overdue, p.size, p.offset())),
+        n, p);
 }
 std::string Repository::addLoan(const std::string &copy, const std::string &reader, int days) {
     return std::to_string(db_.execSqlSync("INSERT INTO borrow_records(copy_id,reader_id,due_at) "
@@ -238,6 +247,57 @@ void Repository::addSession(const std::string &digest, const std::string &user, 
 void Repository::removeSession(const std::string &digest) {
     db_.execSqlSync("DELETE FROM sessions WHERE token_hash=?", digest);
 }
+void Repository::changePassword(const std::string &id, const std::string &hash) {
+    db_.execSqlSync("UPDATE users SET password_hash=? WHERE id=?", hash, id);
+    db_.execSqlSync("DELETE FROM sessions WHERE user_id=?", id);
+}
+Json::Value Repository::favorites(const Input &in, const std::string &user) {
+    auto p = pagination(in);
+    auto n =
+        db_.execSqlSync("SELECT COUNT(*) total FROM favorites WHERE user_id=?", user)[0]["total"]
+            .as<uint64_t>();
+    return pageResult(rowsJson(db_.execSqlSync(
+                          bookSelect + "JOIN favorites f ON f.book_id=b.id WHERE f.user_id=? ORDER "
+                                       "BY f.created_at DESC,b.id DESC LIMIT ? OFFSET ?",
+                          user, p.size, p.offset())),
+                      n, p);
+}
+void Repository::addFavorite(const std::string &user, const std::string &book) {
+    db_.execSqlSync("INSERT INTO favorites(user_id,book_id) VALUES(?,?) ON DUPLICATE KEY UPDATE "
+                    "book_id=book_id",
+                    user, book);
+}
+void Repository::removeFavorite(const std::string &user, const std::string &book) {
+    db_.execSqlSync("DELETE FROM favorites WHERE user_id=? AND book_id=?", user, book);
+}
+Json::Value Repository::announcements(const Input &in) {
+    auto p = pagination(in);
+    auto n = db_.execSqlSync(
+                    "SELECT COUNT(*) total FROM announcements WHERE status='published'")[0]["total"]
+                 .as<uint64_t>();
+    return pageResult(
+        rowsJson(db_.execSqlSync("SELECT * FROM announcements WHERE status='published' ORDER BY id "
+                                 "DESC LIMIT ? OFFSET ?",
+                                 p.size, p.offset())),
+        n, p);
+}
+Json::Value Repository::announcement(const std::string &id, bool lock) {
+    return first(db_.execSqlSync(
+        std::string("SELECT * FROM announcements WHERE id=?") + (lock ? " FOR UPDATE" : ""), id));
+}
+std::string Repository::addAnnouncement(const Json::Value &body, const std::string &actor) {
+    return std::to_string(
+        db_.execSqlSync("INSERT INTO announcements(title,body,created_by) VALUES(?,?,?)",
+                        body["title"].asString(), body["body"].asString(), actor)
+            .insertId());
+}
+void Repository::patchAnnouncement(const std::string &id, const Json::Value &body) {
+    fields(body, {"title", "body"});
+    patch("announcements", id, body);
+}
+void Repository::archiveAnnouncement(const std::string &id) {
+    db_.execSqlSync("UPDATE announcements SET status='archived' WHERE id=?", id);
+}
 Json::Value Repository::statistics() {
     Json::Value out =
         first(db_.execSqlSync("SELECT COUNT(*) total,COALESCE(SUM(status='active'),0) "
@@ -251,6 +311,13 @@ Json::Value Repository::statistics() {
         rowsJson(db_.execSqlSync("SELECT b.category,COUNT(*) count FROM borrow_records l JOIN "
                                  "book_copies c ON c.id=l.copy_id JOIN books b ON b.id=c.book_id "
                                  "GROUP BY b.category ORDER BY count DESC,b.category"));
+    out["book_total"] = rowJson(db_.execSqlSync(
+        "SELECT COUNT(*) book_total FROM books WHERE status='active'")[0])["book_total"];
+    out["reader_total"] = rowJson(db_.execSqlSync(
+        "SELECT COUNT(*) reader_total FROM users WHERE role='reader'")[0])["reader_total"];
+    out["book_categories"] =
+        rowsJson(db_.execSqlSync("SELECT category,COUNT(*) count FROM books WHERE status='active' "
+                                 "GROUP BY category ORDER BY count DESC,category"));
     return out;
 }
 Json::Value publicUser(Json::Value user, bool account) {
@@ -259,9 +326,8 @@ Json::Value publicUser(Json::Value user, bool account) {
         out[key] = user[key];
     if (account)
         out["role"] = user["role"];
-    else
-        for (auto key : {"email", "is_active", "created_at"})
-            out[key] = user[key];
+    for (auto key : {"email", "is_active", "created_at"})
+        out[key] = user[key];
     return out;
 }
 } // namespace libra::backend

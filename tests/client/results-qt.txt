@@ -1,0 +1,11 @@
+********* Start testing of libracore *********
+Config: Using QtTest library 6.10.2, Qt 6.10.2 (x86_64-little_endian-lp64 shared (dynamic) release build; by GCC 15.2.0), ubuntu 26.04
+PASS   : libracore::RealBackendQt::initTestCase()
+QDEBUG : libracore::RealBackendQt::test_fullflow() qml: [图书字段] author, available_copies, bookTitle, category, created_at, description, id, isbn, published_on, publisher, status, title, total_copies id 类型: string status 类型: string
+QDEBUG : libracore::RealBackendQt::test_fullflow() qml: [图书列表] 查询成功，当前页 18 条，字段不完整 0 条
+QDEBUG : libracore::RealBackendQt::test_fullflow() qml: [借阅字段] author, barcode, book_id, borrowed_at, copy_id, due_at, id, reader_id, reader_name, returned_at, status, title
+QDEBUG : libracore::RealBackendQt::test_fullflow() qml: [借阅列表] 当前页 3 条
+PASS   : libracore::RealBackendQt::test_fullflow()
+PASS   : libracore::RealBackendQt::cleanupTestCase()
+Totals: 3 passed, 0 failed, 0 skipped, 0 blacklisted, 9450ms
+********* Finished testing of libracore *********

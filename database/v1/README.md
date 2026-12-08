@@ -1,3 +1,5 @@
+> 2026-12-08：当前应用要求 schema_version=2。新库依次执行 schema.sql、migrations/002_reader_services.sql，再按需执行 seed.sql。已有 v1 库先备份，仅执行 002 迁移；不重复运行 schema.sql。
+
 # v1 数据模型与初始化
 
 此目录由本次 LKX/ZYJ 完整后端工作新增。原 `database/schema.sql`、`seed.sql` 和固定提交依赖不覆盖。

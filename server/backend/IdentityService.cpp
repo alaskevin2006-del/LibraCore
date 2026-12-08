@@ -29,6 +29,25 @@ Output Service::identity(const Input &in, const Principal &actor) {
         repo_.removeSession(tokenDigest(in.token));
         return {{}, 204};
     }
+    if (op == "updateMe") {
+        fields(b, {"display_name", "email"});
+        readerFields(b, false);
+        repo_.user(actor.id, true);
+        repo_.patchReader(actor.id, b);
+        return {data(publicUser(repo_.user(actor.id), true))};
+    }
+    if (op == "changePassword") {
+        fields(b, {"current_password", "new_password"});
+        textField(b, "current_password", 1, 256, true);
+        textField(b, "new_password", 8, 256, true);
+        auto user = repo_.user(actor.id, true);
+        require(verifyPassword(b["current_password"].asString(), user["password_hash"].asString()),
+                403, "PASSWORD_MISMATCH", "Current password is incorrect");
+        require(b["current_password"] != b["new_password"], 422, "VALIDATION_FAILED",
+                "New password must differ from current password");
+        repo_.changePassword(actor.id, hashPassword(b["new_password"].asString()));
+        return {{}, 204}; // All sessions, including this one, are revoked atomically.
+    }
     admin(actor);
     if (op == "listReaders")
         return {repo_.readers(in)};

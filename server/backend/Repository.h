@@ -32,6 +32,15 @@ class Repository {
     Json::Value sessionUser(const std::string &digest);
     void addSession(const std::string &digest, const std::string &user, int seconds);
     void removeSession(const std::string &digest);
+    void changePassword(const std::string &id, const std::string &hash);
+    Json::Value favorites(const Input &in, const std::string &user);
+    void addFavorite(const std::string &user, const std::string &book);
+    void removeFavorite(const std::string &user, const std::string &book);
+    Json::Value announcements(const Input &in);
+    Json::Value announcement(const std::string &id, bool lock = false);
+    std::string addAnnouncement(const Json::Value &body, const std::string &actor);
+    void patchAnnouncement(const std::string &id, const Json::Value &body);
+    void archiveAnnouncement(const std::string &id);
     Json::Value statistics();
 
   private:

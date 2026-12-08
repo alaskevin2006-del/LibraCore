@@ -1,0 +1,202 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "../components"
+
+// 独立详情页：接收外层传入的图书数据，只显示信息和发出返回信号。
+Page {
+    id: detailPage
+    property var book: ({})
+    property bool borrowed: false
+
+    signal borrowRequested(var book)
+    property var favoriteStore: null
+    property string returnLabel: "图书大厅"
+    signal backRequested()
+    background: Rectangle { color: "#f5f6f8" }
+
+    ApiRequest { id: detailRequest; onSucceeded: function(data) { detailPage.book=data } }
+    Component.onCompleted: detailRequest.send("GET", "/api/v1/books/" + book.id, {}, null, false)
+    // null、未提供的字段和空文字统一显示“暂无”，数字 0 则正常保留。
+    function field(value) {
+        return value === undefined || value === null || String(value).trim() === ""
+                ? "暂无" : String(value)
+    }
+
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+        contentHeight: pageContent.implicitHeight + 48
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+        ColumnLayout {
+            id: pageContent
+            width: Math.max(0, Math.min(1100, scroll.availableWidth - 48))
+            x: (scroll.availableWidth - width) / 2
+            y: 24
+            spacing: 20
+
+            Button {
+                text: "← 返回" + detailPage.returnLabel
+                flat: true
+                onClicked: detailPage.backRequested()
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: information.implicitHeight + 48
+                radius: 12
+                color: "white"
+
+                RowLayout {
+                    id: information
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 24
+                    spacing: 32
+
+                    Rectangle {
+                        Layout.preferredWidth: 200
+                        Layout.preferredHeight: 280
+                        Layout.alignment: Qt.AlignTop
+                        radius: 8
+                        color: "#f1f3f6"
+                        Image {
+                            id: cover
+                            anchors.fill: parent
+                            anchors.margins: 8
+                            // 封面字段暂未确认，保留入口，缺图时显示占位。
+                            source: detailPage.book.cover_url || ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            visible: status === Image.Ready
+                        }
+                        Label {
+                            anchors.centerIn: parent
+                            text: "暂无封面"
+                            color: "#a0a7b3"
+                            visible: cover.status !== Image.Ready
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 16
+                        Label {
+                            Layout.fillWidth: true
+                            text: detailPage.field(detailPage.book.title)
+                            textFormat: Text.PlainText
+                            font.pixelSize: 26
+                            font.bold: true
+                            color: "#303b4c"
+                            wrapMode: Text.Wrap
+                        }
+                        Label { text: "作者：" + detailPage.field(detailPage.book.author); Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                        Label { text: "出版社：" + detailPage.field(detailPage.book.publisher); Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                        Label { text: "ISBN：" + detailPage.field(detailPage.book.isbn); Layout.fillWidth: true; wrapMode: Text.Wrap }
+                        Label { text: "分类：" + detailPage.field(detailPage.book.category); Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                        Label { text: "出版信息：" + detailPage.field(detailPage.book.published_on); Layout.fillWidth: true; wrapMode: Text.Wrap }
+                        Label { text: "馆藏总量：" + detailPage.field(detailPage.book.total_copies) + "    可借数量：" + detailPage.field(detailPage.book.available_copies); Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#2999d5" }
+                        RowLayout {
+                            Button {
+                                id: borrowButton
+                                text: detailPage.borrowed ? "已借阅" : "借阅"
+                                enabled: detailPage.book.status === "active" && !detailPage.borrowed && Number(detailPage.book.available_copies) > 0
+                                Layout.minimumWidth: 160
+                                Layout.maximumWidth: 160
+                                Layout.preferredWidth: 160
+                                Layout.minimumHeight: 40
+                                Layout.maximumHeight: 40
+                                Layout.preferredHeight: 40
+                                leftPadding: 20
+                                rightPadding: 20
+                                contentItem: Text {
+                                    text: borrowButton.text
+                                    font.pixelSize: 14
+                                    color: detailPage.borrowed ? "#2999d5" : "white"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: detailPage.borrowed ? "white" : borrowButton.down ? "#2186ba" : borrowButton.hovered ? "#3aa5de" : "#2999d5"
+                                    border.color: "#2999d5"
+                                    border.width: 1
+                                }
+                                onClicked: borrowDialog.open()
+                            }
+                            Button {
+                                id: favoriteButton
+                                readonly property bool collected: detailPage.favoriteStore !== null && detailPage.favoriteStore.contains(detailPage.book)
+                                Layout.minimumWidth: 160
+                                Layout.maximumWidth: 160
+                                Layout.preferredWidth: 160
+                                Layout.minimumHeight: 40
+                                Layout.maximumHeight: 40
+                                Layout.preferredHeight: 40
+                                leftPadding: 20
+                                rightPadding: 20
+                                contentItem: Text {
+                                    text: favoriteButton.text
+                                    font.pixelSize: 14
+                                    color: favoriteButton.collected ? "#2999d5" : "white"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: favoriteButton.collected ? "white" : favoriteButton.down ? "#2186ba" : favoriteButton.hovered ? "#3aa5de" : "#2999d5"
+                                    border.color: "#2999d5"
+                                    border.width: 1
+                                }
+                                text: detailPage.favoriteStore && detailPage.favoriteStore.contains(detailPage.book) ? "已收藏 · 取消收藏" : "加入收藏"
+                                enabled: detailPage.favoriteStore !== null && !detailPage.favoriteStore.busy && detailPage.book.id !== undefined && detailPage.book.id !== null
+                                onClicked: detailPage.favoriteStore.toggle(detailPage.book)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: descriptionContent.implicitHeight + 48
+                radius: 12
+                color: "white"
+                ColumnLayout {
+                    id: descriptionContent
+                    anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.margins: 24
+                    spacing: 16
+                    Label { text: "图书简介"; font.pixelSize: 18; font.bold: true; color: "#303b4c" }
+                    Label {
+                        Layout.fillWidth: true
+                        text: detailPage.field(detailPage.book.description)
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        lineHeight: 1.6
+                        color: "#606266"
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: detailRequest.error || (detailPage.favoriteStore ? detailPage.favoriteStore.error : "")
+                        color: "#909399"
+                        font.pixelSize: 12
+                        wrapMode: Text.Wrap
+                    }
+                }
+            }
+        }
+    }
+    BorrowConfirmDialog {
+        id: borrowDialog
+        book: detailPage.book
+
+        onLoanCreated: detailRequest.send("GET", "/api/v1/books/" + detailPage.book.id, {}, null, false)
+    }
+}

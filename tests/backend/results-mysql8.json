@@ -1,7 +1,7 @@
 {
-  "tested_at_utc": "2026-12-07T11:44:30.056314+00:00",
+  "tested_at_utc": "2026-12-08T00:27:35.137085+00:00",
   "database": "8.0.40",
-  "passed": 35,
+  "passed": 41,
   "checks": [
     "admin provisioned with hashed password",
     "15 real books with 30 physical copies",
@@ -27,6 +27,12 @@
     "failed import rolls back all earlier inserts",
     "bounded export has pagination metadata",
     "injected mid-transaction SQL failure restores copy",
+    "self profile update preserves role",
+    "favorites are idempotent and private",
+    "another reader cannot remove favorites",
+    "published announcements visible publicly",
+    "password change revokes all sessions and old password",
+    "real Qt pages and borrow confirmation against live database",
     "logout and token expiry enforced",
     "BIGINT IDs preserved as strings",
     "SQL copy/loan invariant holds",
@@ -36,8 +42,9 @@
     "database restart persists and reconnects",
     "login requests are rate limited",
     "startup without credentials fails",
-    "all 29 contract operations exercised",
+    "all contract operations exercised",
     "logs omit credentials and bearer tokens"
   ],
-  "scope": "isolated local HTTP + real SQL; no public deployment or Qt acceptance"
+  "scope": "isolated local HTTP + real SQL + Qt 6.10.2 offscreen pages",
+  "qt_exercised": true
 }

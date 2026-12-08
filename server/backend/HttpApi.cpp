@@ -108,7 +108,7 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
     try {
         auto db = drogon::app().getDbClient();
         if (in.operation == "ready") {
-            auto result = db->execSqlSync("SELECT version FROM schema_version WHERE version=1");
+            auto result = db->execSqlSync("SELECT version FROM schema_version WHERE version=2");
             require(!result.empty(), 503, "SERVICE_UNAVAILABLE", "Schema version is unavailable");
             Json::Value b;
             b["status"] = "ready";
@@ -178,7 +178,7 @@ void registerApi(Policy policy) {
         auto dispatch = [pool, limiter, policy, op](const drogon::HttpRequestPtr &req, Callback cb,
                                                     std::string id) {
             try {
-                if (op == "login")
+                if (op == "login" || op == "changePassword")
                     require(limiter->allow(req->peerAddr().toIp()), 429, "RATE_LIMITED",
                             "Too many login attempts");
                 Input in;
@@ -227,6 +227,16 @@ void registerApi(Policy policy) {
     route("/api/v1/auth/login", Post, "login");
     route("/api/v1/auth/logout", Post, "logout");
     route("/api/v1/me", Get, "me");
+    route("/api/v1/me", Patch, "updateMe");
+    route("/api/v1/me/password", Post, "changePassword");
+    route("/api/v1/me/favorites", Get, "listFavorites");
+    route("/api/v1/me/favorites", Post, "addFavorite");
+    route("/api/v1/me/favorites/{1}", Delete, "removeFavorite", true);
+    route("/api/v1/announcements", Get, "listAnnouncements");
+    route("/api/v1/announcements", Post, "createAnnouncement");
+    route("/api/v1/announcements/{1}", Get, "getAnnouncement", true);
+    route("/api/v1/announcements/{1}", Patch, "updateAnnouncement", true);
+    route("/api/v1/announcements/{1}", Delete, "deleteAnnouncement", true);
     route("/api/books", Get, "listBooks");
     route("/api/v1/books", Get, "listBooks");
     route("/api/v1/books", Post, "createBook");
