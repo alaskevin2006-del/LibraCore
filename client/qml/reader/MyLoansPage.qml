@@ -6,6 +6,9 @@ Page {
     id: root
     // 先用于页面展示，后续由外层传入借阅记录。
     property var loans: []
+    property bool loading: false
+    property string message: ""
+    signal refreshRequested()
     property bool previewMode: false
     property string keyword: ""
     property string statusFilter: "全部"
@@ -22,6 +25,8 @@ Page {
     ColumnLayout {
         anchors.fill: parent
         spacing: 16
+        Label { text: root.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+        Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; visible: !root.previewMode; enabled: !root.loading; onClicked: root.refreshRequested() }
         Label { text: "读者服务 / 我的借阅"; font.pixelSize: 12; color: "#909399" }
         Rectangle {
             Layout.fillWidth: true

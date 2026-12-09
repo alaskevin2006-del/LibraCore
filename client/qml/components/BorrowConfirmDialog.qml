@@ -6,6 +6,7 @@ Dialog {
     id: root
     property var book: ({})
     property bool previewMode: false
+    property bool submitting: false
     title: "确认借阅"
     modal: true
     width: Math.min(440, parent.width - 32)
@@ -23,7 +24,7 @@ Dialog {
         Button {
             id: confirmButton
             text: root.previewMode ? "确认模拟借阅" : "确认借阅"
-            enabled: root.previewMode && Number(root.book.available_copies) > 0
+            enabled: !root.submitting && Number(root.book.available_copies) > 0
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             contentItem: Text { text: confirmButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
             background: Rectangle { radius: 8; color: confirmButton.enabled ? "#2999d5" : "#a0cfff" }

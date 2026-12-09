@@ -8,6 +8,8 @@ Page {
     id: detailPage
     property var book: ({})
     property bool borrowed: false
+    property bool borrowing: false
+    property string message: ""
     property bool previewMode: false
     signal borrowRequested(var book)
     property var favoriteStore: null
@@ -36,6 +38,7 @@ Page {
             y: 24
             spacing: 20
 
+            Label { text: detailPage.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Button {
                 text: "← 返回" + detailPage.returnLabel
                 flat: true
@@ -101,8 +104,8 @@ Page {
                         RowLayout {
                             Button {
                                 id: borrowButton
-                                text: detailPage.borrowed ? "已借阅" : "借阅"
-                                enabled: !detailPage.borrowed && Number(detailPage.book.available_copies) > 0
+                                text: detailPage.borrowing ? "正在借阅…" : detailPage.borrowed ? "已借阅" : "借阅"
+                                enabled: !detailPage.borrowing && !detailPage.borrowed && Number(detailPage.book.available_copies) > 0
                                 Layout.minimumWidth: 160
                                 Layout.maximumWidth: 160
                                 Layout.preferredWidth: 160
@@ -195,6 +198,7 @@ Page {
         id: borrowDialog
         book: detailPage.book
         previewMode: detailPage.previewMode
+        submitting: detailPage.borrowing
         onAccepted: detailPage.borrowRequested(detailPage.book)
     }
 }

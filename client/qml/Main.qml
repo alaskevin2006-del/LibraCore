@@ -18,7 +18,6 @@ ApplicationWindow {
     property string previewRole: ""
     property double expiresAt: 0
 
-<<<<<<< HEAD
     function logout() {
         ApiClient.clearAccessToken()
         previewRole = ""
@@ -33,13 +32,12 @@ ApplicationWindow {
             if (Date.now() >= window.expiresAt) window.logout()
         }
     }
-=======
-    // 登录尚未接入，默认预览读者端。
-    // 开发时改成 "admin" 可预览管理端；后续由真实登录角色决定。
-    // 这个属性只用于界面选择，权限仍需后端校验。
-    property string previewRole: "admin"
-
->>>>>>> 553bdba861ab85603c4298b69ced19b04fa00239
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            if (result.status === 401 && window.currentUser !== null) window.logout()
+        }
+    }
     Loader {
         anchors.fill: parent
         sourceComponent: window.previewRole !== ""

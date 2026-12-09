@@ -50,42 +50,6 @@ Rectangle {
         RowLayout {
             Layout.fillHeight: true
             spacing: 0
-<<<<<<< HEAD
-            // 平台首页：选中状态来自父页面，点击后向外发送页面标识。
-            NavigationButton {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 100
-                text: "平台首页"
-                selected: navigation.currentPage === "home"
-                onClicked: navigation.pageRequested("home")
-            }
-
-            // 图书大厅：选中状态来自父页面，点击后向外发送页面标识。
-            NavigationButton {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 100
-                text: "图书大厅"
-                selected: navigation.currentPage === "books"
-                onClicked: navigation.pageRequested("books")
-            }
-
-            // 我的收藏：选中状态来自父页面，点击后向外发送页面标识。
-            NavigationButton {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 100
-                text: "我的收藏"
-                selected: navigation.currentPage === "favorites"
-                onClicked: navigation.pageRequested("favorites")
-            }
-
-            // 我的借阅：选中状态来自父页面，点击后向外发送页面标识。
-            NavigationButton {
-                Layout.fillHeight: true
-                Layout.preferredWidth: 100
-                text: "我的借阅"
-                selected: navigation.currentPage === "loans"
-                onClicked: navigation.pageRequested("loans")
-=======
             // 遍历 model，每条数据创建一个 delegate 按钮。
             Repeater {
                 model: navigation.navigationItems
@@ -123,7 +87,6 @@ Rectangle {
                     // 发出信号；外层通过 onPageRequested 接收页面标识。
                     onClicked: navigation.pageRequested(modelData.key)
                 }
->>>>>>> 553bdba861ab85603c4298b69ced19b04fa00239
             }
         }
         // 不绘制内容的弹性占位，把账户按钮推到最右侧。

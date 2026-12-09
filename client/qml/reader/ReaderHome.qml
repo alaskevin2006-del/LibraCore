@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick          // Rectangle 等基础界面类型
 import QtQuick.Controls // Page、StackView、Dialog、Label 等控件
+import LibraCore.Network 1.0
 import QtQuick.Layouts  // ColumnLayout 和 Layout 布局属性
 // 导入公共组件所在的目录，使本文件能使用 ReaderNavigation。
 import "../components"
@@ -21,6 +22,91 @@ Page {
         { book_title: "活着", borrowed_at: "2026-11-20", due_at: "—", returned_at: "2026-11-28", status: "returned",
           book: { id: "demo-to-live", available_copies: 3, title: "活着", author: "余华", publisher: "作家出版社", isbn: "9787506365437", category: "文学", description: "开发预览图书，仅用于检查页面跳转。" } }
     ]
+    property var serverLoans: []
+    property string loanRequest: ""
+    property string copyRequest: ""
+    property string borrowRequest: ""
+    property var pendingBook: null
+    property int loanPage: 1
+    property int copyPage: 1
+    property var collectedLoans: []
+    property string loanMessage: ""
+    readonly property bool borrowing: copyRequest !== "" || borrowRequest !== ""
+    function loadLoans() {
+        if (previewMode || loanRequest !== "") return
+        loanMessage = ""
+        loanPage = 1
+        collectedLoans = []
+        requestLoanPage()
+    }
+    function requestLoanPage() {
+        loanRequest = ApiClient.request("GET", "/api/v1/me/loans", {page: loanPage, page_size: 100}, null, true)
+    }
+    function borrowBook(book) {
+        if (previewMode) { simulateBorrow(book); return }
+        if (borrowing) return
+        loanMessage = ""
+        pendingBook = book
+        copyPage = 1
+        requestCopies()
+    }
+    function requestCopies() {
+        copyRequest = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(pendingBook.id) + "/copies",
+            {page: copyPage, page_size: 100}, null, false)
+    }
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            let kind = id === readerHome.loanRequest ? "list" : id === readerHome.copyRequest ? "copies" : id === readerHome.borrowRequest ? "borrow" : ""
+            if (!kind) return
+            if (kind === "list") readerHome.loanRequest = ""
+            if (kind === "copies") readerHome.copyRequest = ""
+            if (kind === "borrow") readerHome.borrowRequest = ""
+            if (result.status === 401) { readerHome.logoutRequested(); return }
+            if (!result.ok) {
+                readerHome.loanMessage = result.status === 409 ? "该副本已不可借，请刷新后重试" : result.message
+                return
+            }
+            let body = result.body
+            if (kind === "borrow") {
+                readerHome.loanMessage = "借阅成功"
+                readerHome.loadLoans()
+                readerHome.loanMessage = "借阅成功"
+                // 服务端重新查询库存，避免使用旧的列表数量。
+                readerHome.refreshBookRequest = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(readerHome.pendingBook.id), {}, null, false)
+                return
+            }
+            if (!body || !Array.isArray(body.data) || !body.meta || !Number.isInteger(body.meta.total_pages)) {
+                readerHome.loanMessage = "服务器响应格式错误"
+                return
+            }
+            if (kind === "list") {
+                readerHome.collectedLoans = readerHome.collectedLoans.concat(body.data)
+                if (readerHome.loanPage < body.meta.total_pages) { readerHome.loanPage++; readerHome.requestLoanPage() }
+                else readerHome.serverLoans = readerHome.collectedLoans
+            } else {
+                let available = body.data.find(copy => copy.status === "available")
+                if (available) readerHome.borrowRequest = ApiClient.request("POST", "/api/v1/loans", {}, {copy_id: available.id}, true)
+                else if (readerHome.copyPage < body.meta.total_pages) { readerHome.copyPage++; readerHome.requestCopies() }
+                else readerHome.loanMessage = "暂无可借副本"
+            }
+        }
+    }
+    property string refreshBookRequest: ""
+    property var refreshedBooks: ({})
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            if (id !== readerHome.refreshBookRequest) return
+            readerHome.refreshBookRequest = ""
+            if (result.ok && result.body && result.body.data) {
+                let books = Object.assign({}, readerHome.refreshedBooks)
+                books[String(result.body.data.id)] = result.body.data
+                readerHome.refreshedBooks = books
+            }
+        }
+    }
+    Component.onCompleted: loadLoans()
     signal logoutRequested()
     // 当前已打开的主页面标识，传给导航栏以显示选中状态。
     // 默认 home 对应平台首页；它只是字符串，不会自己切换页面。
@@ -45,12 +131,13 @@ Page {
         }
     }
     function isBorrowed(book) {
-        return previewMode && previewLoans.some(loan => loan.status === "active" && String(loan.book.id) === String(book.id))
+        return (previewMode ? previewLoans : serverLoans).some(loan => loan.status === "active" && String(loan.book_id || (loan.book && loan.book.id)) === String(book.id))
     }
     // 按图书 ID 保存模拟库存。重新赋值整个对象，让 QML 通知页面更新。
     property var previewAvailability: ({})
     function currentBook(book) {
-        if (!previewMode || previewAvailability[String(book.id)] === undefined) return book
+        if (!previewMode) return refreshedBooks[String(book.id)] || book
+        if (previewAvailability[String(book.id)] === undefined) return book
         let copy = Object.assign({}, book)
         copy.available_copies = previewAvailability[String(book.id)]
         return copy
@@ -71,7 +158,7 @@ Page {
     // 导航按钮和首页的查询按钮都调用这里，避免各处重复写跳转逻辑。
     function openPage(pageName) {
         // 页面过渡时忽略重复点击，避免连续执行多个栈操作。
-        if (readerStack.busy)
+        if (readerStack.busy || borrowing)
             return
 
         if (pageName !== "home" && pageName !== "books" && pageName !== "favorites" && pageName !== "loans") {
@@ -89,6 +176,7 @@ Page {
         if (currentPage === pageName)
             return
 
+        if (pageName === "loans") loadLoans()
         currentPage = pageName
         readerStack.replace(pageName === "home" ? indexComponent : pageName === "books" ? booksComponent : pageName === "favorites" ? favoritesComponent : loansComponent)
     }
@@ -197,7 +285,10 @@ Page {
         id: loansComponent
         MyLoansPage {
             previewMode: readerHome.previewMode
-            loans: readerHome.previewMode ? readerHome.previewLoans : []
+            loans: readerHome.previewMode ? readerHome.previewLoans : readerHome.serverLoans
+            loading: readerHome.loanRequest !== ""
+            message: readerHome.loanMessage
+            onRefreshRequested: readerHome.loadLoans()
             onBookRequested: function(book) { readerHome.openBook(book) }
         }
     }
@@ -210,8 +301,10 @@ Page {
             favoriteStore: favoritesStore
             previewMode: readerHome.previewMode
             borrowed: readerHome.isBorrowed(book)
+            borrowing: readerHome.borrowing
+            message: readerHome.loanMessage
             onBorrowRequested: function(book) {
-                readerHome.simulateBorrow(book)
+                readerHome.borrowBook(book)
             }
             onBackRequested: {
                 if (!readerStack.busy && readerStack.depth > 1)
