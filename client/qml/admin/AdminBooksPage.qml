@@ -23,7 +23,17 @@ Page {
     property var originalBook: ({})
     property string detailNote: ""
     property bool editing: false
-    property bool detailEditing: false
+    // 列表保持在原处，详情在同一管理模块中切换
+    property bool detailVisible: false
+    property bool detailReady: false
+    property bool listDirty: false
+    property bool detailStale: false
+    property var detailRecord: ({})
+    property int restoreIndex: -1
+    readonly property bool canManageCopies: hasBookId && !detailStale
+                                            && selectedBook.status === "active"
+    readonly property bool canEdit: hasBookId && detailReady && !detailStale
+                                    && selectedBook.status !== "archived"
     property string queryError: ""
     property string formError: ""
     property string feedback: ""
@@ -53,7 +63,7 @@ Page {
             return "接口或资源待联调（HTTP " + result.status + "）"
         if (result.status === 401) return "请使用真实管理员账号登录后重试"
         if (result.status === 403) return "当前账号没有操作权限"
-        if (result.code === "RESOURCE_IN_USE") return "该书仍有借出副本，不能归档"
+        if (result.code === "RESOURCE_IN_USE") return "该书仍有借出副本，不能下架"
         if (result.code === "DUPLICATE_RESOURCE") return "数据重复，请检查 ISBN 等字段"
         if (result.body && result.body.detail) return String(result.body.detail)
         return result.message || "请求失败，请核对服务器状态"
@@ -63,6 +73,10 @@ Page {
     function loadBooks(pageNumber) {
         if (saving || detailId !== "") return
         requestedPage = pageNumber
+        detailVisible = false
+        detailReady = false
+        detailStale = false
+        detailRecord = ({})
         selectedBook = ({})
         selectedIndex = -1
         bookRows = []
@@ -78,6 +92,7 @@ Page {
             feedback = "搜索关键词最多 100 个字符"
             return
         }
+        restoreIndex = -1
         keyword = input
         feedback = ""
         loadBooks(1)
@@ -113,6 +128,9 @@ Page {
                         isbn: book.isbn, publisher: book.publisher,
                         category: book.category, published_on: book.published_on,
                         description: book.description, status: book.status,
+                        cover_url: book.cover_url,
+                        published_year: book.published_year,
+                        publish_year: book.publish_year,
                         total_copies: book.total_copies, available_copies: book.available_copies })
             let status = book.status === "active" || book.status === "archived" ? book.status : "unknown"
             let total = Number.isInteger(book.total_copies) && book.total_copies >= 0
@@ -137,42 +155,72 @@ Page {
         totalPages = meta.total_pages
         totalBooks = meta.total
         queryError = ""
+        if (restoreIndex >= 0) {
+            let index = Math.min(restoreIndex, bookModel.count - 1)
+            restoreIndex = -1
+            Qt.callLater(function() {
+                if (index >= 0 && !page.detailVisible)
+                    bookList.positionViewAtIndex(index, ListView.Beginning)
+            })
+        }
         console.log("[图书列表] 查询成功，当前页", bookModel.count, "条，字段不完整", incomplete, "条")
         if (incomplete > 0) {
             console.warn("[图书列表] 部分记录缺少有效字符串 ID、库存或状态；不猜测缺失字段")
-            feedback = "部分图书字段不完整，缺失信息显示为未知；无有效 ID 的记录不可操作。"
+            let warning = "部分书目资料不完整；缺少有效 ID 时只能查看。"
+            feedback = feedback === "" ? warning : feedback + "；" + warning
         }
     }
 
-    // 查看详情、编辑都先读取所选书目的完整信息
-    function loadDetail(edit) {
-        if (busy || !hasSelection) return
-        detailEditing = edit
+    // 点击列表即打开详情。先展示列表真实数据，再请求完整详情。
+    function openDetail(index) {
+        if (busy || index < 0 || index >= bookRows.length) return
+        selectedIndex = index
+        restoreIndex = bookList.indexAt(4, bookList.contentY + 4)
+        if (restoreIndex < 0) restoreIndex = index
+        selectedBook = bookRows[index]
+        detailRecord = ({})
+        detailReady = false
+        detailStale = false
+        detailVisible = true
+        detailView.resetScroll()
         feedback = ""
+        loadDetail()
+    }
+
+    function loadDetail() {
+        if (busy || !detailVisible) return
+        detailReady = false
+        detailRecord = ({})
         if (!hasBookId) {
-            if (!edit) showListDetail("服务器列表未提供有效书目 ID。以下仅为列表资料，未返回字段留空。")
-            else feedback = "缺少有效书目 ID，编辑待联调"
+            detailNote = "列表未提供有效书目 ID；仅展示已获得的资料，管理操作待联调。"
             return
         }
+        detailNote = "正在获取完整图书详情…"
         detailId = ApiClient.request("GET", "/api/v1/books/" + selectedBook.id, {}, null, true)
     }
 
-    // 详情接口未就绪时，仅显示已经真实获取的列表信息
-    function showListDetail(message) {
-        openEditor(selectedBook, false, true)
-        detailNote = message
+    // 返回时保持查询条件及页码；只有成功写入后才重新查询。
+    function backToList() {
+        if (busy) return
+        detailVisible = false
+        detailNote = ""
+        if (listDirty) {
+            listDirty = false
+            loadBooks(currentPage)
+        } else {
+            restoreIndex = -1
+        }
     }
 
-    function selectBook(index) {
-        if (index < 0 || index >= bookRows.length) return
-        selectedIndex = index
-        selectedBook = bookRows[index]
-        feedback = ""
+    function refreshAfterWrite() {
+        // 写操作可能改变库存或排序，返回时重新读取列表。
+        listDirty = true
+        detailStale = true
+        loadDetail()
     }
 
     function openEditor(book, edit, readOnlyMode) {
         originalBook = book
-        detailNote = ""
         editing = edit
         editor.viewOnly = readOnlyMode
         formError = ""
@@ -181,7 +229,9 @@ Page {
         isbnInput.text = book.isbn ?? ""
         publisherInput.text = book.publisher ?? ""
         bookCategoryInput.text = book.category ?? ""
-        dateInput.text = book.published_on ?? ""
+        let rawDate = String(book.published_on ?? "")
+        dateInput.text = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : ""
+        dateInput.initialText = dateInput.text
         descriptionInput.text = book.description ?? ""
         editor.open()
     }
@@ -193,7 +243,7 @@ Page {
     }
 
     function submitBook() {
-        if (saving || editor.viewOnly) return
+        if (saving || editor.viewOnly || (editing && !canEdit)) return
         let title = titleInput.text.trim()
         let author = authorInput.text.trim()
         let date = dateInput.text.trim()
@@ -227,12 +277,14 @@ Page {
             description: optionalText(descriptionInput.text)
         }
         if (editing) {
-            if (!hasBookId) return
+            if (!canEdit) return
             // PATCH 只提交实际修改的字段，避免清空接口未返回的资料
             let changes = {}
             for (let key of Object.keys(body)) {
+                // 旧接口只有出版年份时，未填写新日期不代表清空原日期。
+                if (key === "published_on" && dateInput.text === dateInput.initialText) continue
                 let before = originalBook[key] ?? null
-                if (before === "") before = null
+                if (typeof before === "string") before = optionalText(before)
                 if (body[key] !== before) changes[key] = body[key]
             }
             if (Object.keys(changes).length === 0) {
@@ -261,20 +313,31 @@ Page {
                 page.detailId = ""
                 if (!result.ok || result.status !== 200) {
                     console.warn("[图书详情] HTTP", result.status, result.code, result.errorKind)
-                    page.feedback = "图书详情 HTTP " + result.status + "：" + page.errorText(result)
-                    if (!page.detailEditing) page.showListDetail(page.feedback + "。以下仅为列表资料。")
+                    page.detailNote = "独立详情未取得：" + page.errorText(result)
+                                      + (page.detailStale ? "。上次资料可能已过期，请刷新核对。" : "。当前仅展示此前已取得的资料。")
                     return
                 }
                 let book = result.body ? result.body.data : null
-                if (result.body) console.log("[详情响应字段]", Object.keys(result.body).join(", "))
-                if (book) console.log("[详情数据字段]", Object.keys(book).join(", "), "id 类型:", typeof book.id)
                 if (!book || page.normalizeId(book.id) !== page.selectedBook.id ||
                     typeof book.title !== "string" || typeof book.author !== "string") {
-                    page.feedback = "书目详情响应格式错误，需核对真实接口字段"
-                    if (!page.detailEditing) page.showListDetail(page.feedback + "。以下仅为列表资料。")
+                    page.detailNote = "详情响应字段不一致，待联调。当前展示此前取得的资料。"
                     return
                 }
-                page.openEditor(book, page.detailEditing, !page.detailEditing)
+                // 保留实际返回的资料；不把缺失状态、库存猜成正常值。
+                let merged = Object.assign({}, page.selectedBook, book)
+                merged.id = page.normalizeId(book.id)
+                if (page.detailStale) {
+                    // 写入后缺少的新字段不能继续作为最新数据展示。
+                    for (let key of ["status", "total_copies", "available_copies"])
+                        if (book[key] === undefined) merged[key] = undefined
+                }
+                page.selectedBook = merged
+                page.detailRecord = book
+                page.detailReady = true
+                page.detailStale = false
+                page.detailNote = book.status === undefined || book.total_copies === undefined
+                                  || book.available_copies === undefined
+                                  ? "独立详情已返回，但部分状态或库存字段缺失。" : ""
                 return
             }
             if (page.writeId === "" || id !== page.writeId) return
@@ -285,17 +348,30 @@ Page {
             if (!result.ok || result.status !== expected) {
                 console.warn("[书目写操作]", page.writeMethod, "HTTP", result.status, result.code, result.errorKind)
                 page.formError = page.errorText(result)
-                if (result.errorKind === "network" || result.errorKind === "json")
+                if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500) {
                     page.formError += "；写入结果未确认，请关闭弹窗并刷新核对后再试。"
+                    if (page.detailVisible) {
+                        page.listDirty = true
+                        page.detailStale = true
+                        page.detailNote = "上次写入结果未确认，请刷新详情。"
+                    }
+                }
                 return
             }
             editor.close()
             archiveDialog.close()
-            page.feedback = "保存成功，正在刷新列表"
-            if (page.writeMethod === "DELETE") page.feedback = "书目已归档，正在刷新列表"
-            if (page.writeMethod === "POST") page.feedback = "新增成功，可在馆藏管理中增加副本"
-            // 新增、归档后回到第一页，避免停留在已不存在的末页
-            page.loadBooks(page.writeMethod === "PATCH" ? page.currentPage : 1)
+            if (page.writeMethod === "DELETE") {
+                page.feedback = "书目已下架，正在刷新列表"
+                page.listDirty = false
+                page.restoreIndex = -1
+                page.loadBooks(1)
+            } else if (page.writeMethod === "PATCH") {
+                page.feedback = "保存成功，正在重新获取详情"
+                page.refreshAfterWrite()
+            } else {
+                page.feedback = "新增成功，可在详情中管理馆藏"
+                page.loadBooks(1)
+            }
         }
     }
 
@@ -303,6 +379,8 @@ Page {
 
     // 图书列表及操作栏
     ColumnLayout {
+        id: listContent
+        visible: !page.detailVisible
         anchors.fill: parent
         anchors.margins: 20
         spacing: 8
@@ -327,23 +405,11 @@ Page {
             spacing: 8
             enabled: !page.busy
             AdminButton { primaryAction: true; text: "新增书目"; onClicked: page.openEditor({}, false, false) }
-            AdminButton { text: "查看详情"; enabled: page.hasSelection; onClicked: page.loadDetail(false) }
-            AdminButton { text: "编辑书目"; enabled: page.hasBookId; onClicked: page.loadDetail(true) }
-            AdminButton {
-                text: "馆藏管理"
-                enabled: page.hasBookId && page.selectedBook.status === "active"
-                onClicked: copiesDialog.openForBook(page.selectedBook.id, page.selectedBook.title)
-            }
-            AdminButton {
-                text: "归档书目"
-                enabled: page.hasBookId && page.selectedBook.status === "active"
-                onClicked: { page.formError = ""; archiveDialog.open() }
-            }
             AdminButton { text: "刷新"; onClicked: page.loadBooks(page.currentPage) }
         }
         Label {
             Layout.fillWidth: true
-            text: page.hasSelection ? "已选：" + page.selectedBook.title + (!page.hasBookId ? "（缺少有效 ID，仅可查看）" : page.selectedBook.status !== "active" ? "（未确认在架状态，暂不可归档或管理馆藏）" : "") : "点击列表中的书目进行管理"
+            text: "点击任意书目查看详情及管理操作"
             elide: Text.ElideRight
         }
         Label { Layout.fillWidth: true; text: page.feedback; visible: text !== ""; wrapMode: Text.Wrap }
@@ -353,6 +419,7 @@ Page {
         Label { text: "暂无匹配的图书"; visible: !page.loading && page.queryError === "" && bookModel.count === 0 }
 
         ListView {
+            id: bookList
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -378,26 +445,38 @@ Page {
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
+                    anchors.rightMargin: 38
                     Label {
                         Layout.fillWidth: true
                         font.bold: true
                         color: "#303133"
+                        textFormat: Text.PlainText
                         text: rowItem.bookTitle + " · " + rowItem.author
                         elide: Text.ElideRight
                     }
                     Label {
                         Layout.fillWidth: true
                         color: "#303133"
+                        textFormat: Text.PlainText
                         text: "ISBN：" + (rowItem.isbn || "无") + "   分类：" + (rowItem.category || "未分类")
                               + "   馆藏：" + rowItem.totalCopies + "   可借：" + rowItem.availableCopies
-                              + (rowItem.bookStatus === "archived" ? "   已归档" : rowItem.bookStatus === "unknown" ? "   状态未知" : "")
+                              + (rowItem.bookStatus === "archived" ? "   已下架" : rowItem.bookStatus === "unknown" ? "   状态未知" : "")
                         elide: Text.ElideRight
                     }
                 }
+                Label {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "›"
+                    color: "#909399"
+                    font.pixelSize: 24
+                }
                 MouseArea {
                     anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
                     enabled: !page.busy
-                    onClicked: page.selectBook(rowItem.index)
+                    onClicked: page.openDetail(rowItem.index)
                 }
             }
             ScrollBar.vertical: ScrollBar {}
@@ -412,8 +491,38 @@ Page {
         }
     }
 
-    // 查看、新增和编辑共用表单；提交成功后才关闭
-    Dialog {
+    // 详情仅负责展示和发出操作信号；网络及弹窗仍由本页管理。
+    AdminBookDetailPage {
+        id: detailView
+        anchors.fill: parent
+        visible: page.detailVisible
+        book: page.selectedBook
+        note: page.detailNote
+        feedback: page.feedback
+        busy: page.busy
+        hasBookId: page.hasBookId
+        canEdit: page.canEdit
+        canManage: page.canManageCopies
+        onBackRequested: page.backToList()
+        onRefreshRequested: page.loadDetail()
+        onEditRequested: {
+            if (page.canEdit && !page.busy)
+                page.openEditor(page.detailRecord, true, false)
+        }
+        onCopiesRequested: {
+            if (page.canManageCopies && !page.busy)
+                copiesDialog.openForBook(page.selectedBook.id, page.selectedBook.title)
+        }
+        onArchiveRequested: {
+            if (page.canManageCopies && !page.busy) {
+                page.formError = ""
+                archiveDialog.open()
+            }
+        }
+    }
+
+    // 新增和编辑共用表单；提交成功后才关闭
+    AdminDialog {
         id: editor
         property bool viewOnly: false
         parent: Overlay.overlay
@@ -431,12 +540,6 @@ Page {
             ColumnLayout {
                 width: formScroll.availableWidth
                 spacing: 8
-                Label {
-                    Layout.fillWidth: true
-                    visible: page.detailNote !== ""
-                    text: page.detailNote
-                    wrapMode: Text.Wrap
-                }
                 GridLayout {
                     columns: 2
                     Layout.fillWidth: true
@@ -451,10 +554,11 @@ Page {
                     Label { text: "分类" }
                     AdminField { id: bookCategoryInput; Layout.fillWidth: true; maximumLength: 100; readOnly: editor.viewOnly || page.saving }
                     Label { text: "出版日期" }
-                    AdminField { id: dateInput; Layout.fillWidth: true; maximumLength: 10; placeholderText: "YYYY-MM-DD，可留空"; readOnly: editor.viewOnly || page.saving }
+                    AdminField { id: dateInput; property string initialText: ""; Layout.fillWidth: true; maximumLength: 10; placeholderText: "YYYY-MM-DD，可留空"; readOnly: editor.viewOnly || page.saving }
                     Label { text: "简介"; Layout.alignment: Qt.AlignTop }
                     TextArea {
                         id: descriptionInput
+                        textFormat: TextEdit.PlainText
                         Layout.fillWidth: true
                         Layout.preferredHeight: 120
                         wrapMode: TextEdit.Wrap
@@ -465,27 +569,33 @@ Page {
             }
         }
         footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
             AdminButton { text: editor.viewOnly ? "关闭" : "取消"; enabled: !page.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { primaryAction: true; text: page.saving ? "保存中…" : "保存"; visible: !editor.viewOnly; enabled: !page.saving; onClicked: page.submitBook(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { primaryAction: true; text: page.saving ? "保存中…" : "保存"; visible: !editor.viewOnly; enabled: !page.saving && (!page.editing || page.canEdit); onClicked: page.submitBook(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 
-    // DELETE 实际是归档，不物理删除历史
-    Dialog {
+    // DELETE 实际是下架，不物理删除历史
+    AdminDialog {
         id: archiveDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(450, parent.width - 30)
         modal: true
         closePolicy: Popup.NoAutoClose
-        title: "确认归档书目"
+        title: "确认下架书目"
         contentItem: ColumnLayout {
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "确认归档《" + (page.selectedBook.title ?? "") + "》？历史记录保留，仍有借出副本时服务器将拒绝。" }
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: "确认下架《" + (page.selectedBook.title ?? "") + "》？下架后读者不能继续借阅，现有可借副本将退藏，历史借阅记录保留；存在借出副本时服务器将拒绝。本期没有恢复上架入口。" }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b3261e"; text: page.formError; visible: text !== "" }
         }
         footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !page.saving; onClicked: archiveDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: "确认归档"; enabled: !page.saving && page.hasBookId && page.selectedBook.status === "active"; onClicked: page.sendWrite("DELETE", "/api/v1/books/" + page.selectedBook.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: "确认下架"; dangerAction: true; enabled: !page.busy && page.canManageCopies; onClicked: page.sendWrite("DELETE", "/api/v1/books/" + page.selectedBook.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 
@@ -496,7 +606,7 @@ Page {
         onClosed: {
             if (copiesDialog.changed) {
                 page.feedback = "馆藏操作结束，正在重新查询书目数量"
-                page.loadBooks(page.currentPage)
+                page.refreshAfterWrite()
             }
         }
     }

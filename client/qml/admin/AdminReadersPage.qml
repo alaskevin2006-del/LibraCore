@@ -223,7 +223,7 @@ Page { // 独立读者管理页面，不直接访问数据库。
         } // 列表结束。
     } // 页面布局结束。
 
-    Dialog { // 新增和编辑共用对话框。
+    AdminDialog { // 新增和编辑共用对话框。
         id: editor // 编辑窗口名称。
         title: page.editing ? "编辑读者" : "新增读者" // 动态标题。
         anchors.centerIn: parent // 居中。
@@ -251,12 +251,15 @@ Page { // 独立读者管理页面，不直接访问数据库。
             } // 表单布局结束。
         } // 表单滚动容器结束。
         footer: DialogButtonBox { // 不使用默认接受按钮，避免校验失败时自动关闭。
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
             AdminButton { primaryAction: true; text: page.saving ? "提交中…" : "保存"; enabled: !page.saving; onClicked: page.submitReader() } // 保存前校验。
             AdminButton { text: "取消"; enabled: !page.saving; onClicked: editor.close() } // 取消不写入。
         } // 按钮栏结束。
     } // 编辑窗口结束。
 
-    Dialog { // 注销是停用并保留历史，不是物理删除。
+    AdminDialog { // 注销是停用并保留历史，不是物理删除。
         id: deactivateDialog // 注销确认窗口。
         title: "确认注销读者" // 明确操作含义。
         anchors.centerIn: parent // 居中。
@@ -268,7 +271,10 @@ Page { // 独立读者管理页面，不直接访问数据库。
             Label { Layout.fillWidth: true; text: page.formError; visible: text.length > 0; color: "#c62828"; wrapMode: Text.Wrap } // 引用约束失败就地提示。
         } // 确认内容结束。
         footer: DialogButtonBox { // 注销按钮。
-            AdminButton { text: page.saving ? "注销中…" : "确认注销"; enabled: !page.saving; onClicked: page.sendWrite("DELETE", "/api/v1/readers/" + page.selectedReader.id, null) } // 无请求体，携带认证。
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
+            AdminButton { dangerAction: true; text: page.saving ? "注销中…" : "确认注销"; enabled: !page.saving; onClicked: page.sendWrite("DELETE", "/api/v1/readers/" + page.selectedReader.id, null) } // 无请求体，携带认证。
             AdminButton { text: "取消"; enabled: !page.saving; onClicked: deactivateDialog.close() } // 取消不发送请求。
         } // 确认按钮栏结束。
     } // 注销窗口结束。

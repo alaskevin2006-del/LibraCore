@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
-Dialog {
+AdminDialog {
     id: dialog
     title: "馆藏管理 · " + bookTitle
     width: Math.min(720, parent.width - 30)
@@ -43,7 +43,7 @@ Dialog {
     }
 
     function loadCopies(pageNumber) {
-        if (saving) return
+        if (busy) return
         requestedPage = pageNumber
         selectedCopy = ({})
         barcodeInput.clear()
@@ -120,7 +120,7 @@ Dialog {
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
-            if (id === dialog.queryId) {
+            if (dialog.queryId !== "" && id === dialog.queryId) {
                 dialog.queryId = ""
                 if (!result.ok || result.status !== 200) {
                     dialog.queryError = dialog.errorText(result)
@@ -136,8 +136,10 @@ Dialog {
             if (dialog.writeMethod === "DELETE") expected = 204
             if (!result.ok || result.status !== expected) {
                 dialog.feedback = dialog.errorText(result)
-                if (result.errorKind === "network" || result.errorKind === "json")
+                if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500) {
+                    dialog.changed = true
                     dialog.feedback += "；写入结果未确认，请刷新核对后再试。"
+                }
                 dialog.retireError = dialog.feedback
                 return
             }
@@ -216,11 +218,14 @@ Dialog {
         }
     }
     footer: DialogButtonBox {
-        AdminButton { text: "关闭"; enabled: !dialog.saving; onClicked: dialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        alignment: Qt.AlignRight
+        padding: 12
+        background: Rectangle { color: "transparent" }
+        AdminButton { text: "关闭"; enabled: !dialog.busy; onClicked: dialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
     }
 
     // 退藏前确认；借出状态不允许直接退藏
-    Dialog {
+    AdminDialog {
         id: retireDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -233,9 +238,13 @@ Dialog {
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: dialog.retireError; color: "#b3261e"; visible: text !== "" }
         }
         footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !dialog.saving; onClicked: retireDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
             AdminButton {
                 text: "确认退藏"
+                dangerAction: true
                 enabled: !dialog.saving && dialog.hasSelection && dialog.selectedCopy.status === "available"
                 onClicked: dialog.sendWrite("DELETE", "/api/v1/copies/" + dialog.selectedCopy.id, null)
                 DialogButtonBox.buttonRole: DialogButtonBox.ActionRole

@@ -312,7 +312,7 @@ Page {
     }
 
     // 归还前二次确认
-    Dialog {
+    AdminDialog {
         id: returnDialog
         parent: Overlay.overlay
         anchors.centerIn: parent

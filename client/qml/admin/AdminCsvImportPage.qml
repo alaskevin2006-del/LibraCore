@@ -199,7 +199,7 @@ Page {
         }
     }
     // 点击预览行可以核对全部字段，而不只是书名和 ISBN。
-    Dialog {
+    AdminDialog {
         id: previewDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -220,7 +220,7 @@ Page {
             }
         }
     }
-    Dialog {
+    AdminDialog {
         id: confirmDialog
         parent: Overlay.overlay
         anchors.centerIn: parent
