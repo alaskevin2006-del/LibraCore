@@ -57,3 +57,4 @@ logs/
 # ===== 本地工具数据 =====
 .workbuddy/
 .obsidian/
+/client/build-check/

@@ -6,86 +6,215 @@ import LibraCore.Network 1.0
 
 Page {
     id: readerBooksPage
-    // 当前选中的图书信息
-    property string selectedTitle: ""
-    property string selectedAuthor: ""
-    property string selectedIsbn: ""
+    // 发送完整图书数据，页面跳转交给 ReaderHome。
+    signal bookRequested(var book)
 
     // 页面创建完成后，显示全部图书
     Component.onCompleted: {
         searchBooks("")
     }
 
-    ColumnLayout {
+    // 左右布局：左侧固定宽度，右侧使用剩余空间。
+    background: Rectangle { color: "#f5f6f8" }
+    RowLayout {
         anchors.fill: parent
         anchors.margins: 20
-        spacing: 15
+        spacing: 20
 
-        // 1. 页面标题
-        Label {
-            text: "图书查询"
-            font.pixelSize: 24
-            font.bold: true
-        }
+        // 侧栏只随内容变高，不再拉成长条；具体分类等接口确认后再添加。
+        Rectangle {
+            Layout.preferredWidth: 220
+            Layout.preferredHeight: sidebarContent.implicitHeight + 40
+            Layout.alignment: Qt.AlignTop
+            radius: 16
+            color: "white"
+            border.color: "#f0f1f4"
 
-        // 2. 公共搜索组件
-        BookSearchBar {
-            id: searchBar
-            Layout.fillWidth: true
-            onSearchRequested: function(keyword) { searchBooks(keyword) }
-        }
+            ColumnLayout {
+                id: sidebarContent
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.margins: 20
+                spacing: 12
 
-        BusyIndicator {
-            Layout.alignment: Qt.AlignHCenter
-            running: booksApi.loading
-            visible: running
-        }
-        Label {
-            Layout.fillWidth: true
-            visible: booksApi.error.length > 0
-            text: booksApi.error
-            wrapMode: Text.Wrap
-        }
-        Button {
-            visible: booksApi.error.length > 0
-            text: "重试"
-            onClicked: searchBooks(activeKeyword, currentPage)
-        }
-        RowLayout {
-            Button {
-                text: "上一页"
-                enabled: !booksApi.loading && booksApi.error.length === 0 && currentPage > 1
-                onClicked: searchBooks(activeKeyword, currentPage - 1)
+                Label {
+                    text: "···  内容分类"
+                    font.pixelSize: 14
+                    font.bold: true
+                    color: "#303b4c"
+                    Layout.alignment: Qt.AlignHCenter
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    Layout.bottomMargin: 4
+                    implicitHeight: 1
+                    color: "#f0f1f4"
+                }
+                Button {
+                    id: allButton
+                    text: "全部"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    // contentItem 控制文字，background 控制圆角和底色。
+                    contentItem: Text {
+                        text: allButton.text
+                        color: "white"
+                        font.pixelSize: 12
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 12
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: allButton.hovered ? "#35465c" : "#293749"
+                        border.color: "#233044"
+                    }
+                    onClicked: {
+                        searchInput.text = ""
+                        readerBooksPage.searchBooks("")
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "更多分类暂未接入"
+                    font.pixelSize: 11
+                    color: "#a0a7b3"
+                    wrapMode: Text.Wrap
+                }
+                TextField {
+                    id: searchInput
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 38
+                    Layout.topMargin: 8
+                    placeholderText: "输入书名或 ISBN"
+                    font.pixelSize: 12
+                    color: "#303b4c"
+                    placeholderTextColor: "#a0a7b3"
+                    leftPadding: 12
+                    rightPadding: 12
+                    background: Rectangle {
+                        radius: 8
+                        color: "#f6f8fa"
+                        border.color: searchInput.activeFocus ? "#2999d5" : "#e4e8ef"
+                    }
+                    onAccepted: readerBooksPage.searchBooks(text.trim())
+                }
+                Button {
+                    id: searchButton
+                    text: "搜索"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    contentItem: Text {
+                        text: searchButton.text
+                        color: "white"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: searchButton.down ? "#2186ba" : searchButton.hovered ? "#3aa5de" : "#2999d5"
+                    }
+                    onClicked: readerBooksPage.searchBooks(searchInput.text.trim())
+                }
+                Button {
+                    id: resetButton
+                    text: "←  重置"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    contentItem: Text {
+                        text: resetButton.text
+                        color: "#626e7f"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: resetButton.hovered ? "#edf1f6" : "#f6f8fa"
+                        border.color: "#e4e8ef"
+                    }
+                    onClicked: {
+                        searchInput.text = ""
+                        readerBooksPage.searchBooks("")
+                    }
+                }
             }
-            Label { text: currentPage + " / " + totalPages }
-            Button {
-                text: "下一页"
-                enabled: !booksApi.loading && booksApi.error.length === 0 && currentPage < totalPages
-                onClicked: searchBooks(activeKeyword, currentPage + 1)
-            }
         }
-        // 3. 公共图书列表组件
-        BookListView {
-            id: bookList
+
+        Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            radius: 12
+            color: "white"
 
-            visible: !booksApi.loading && booksApi.error.length === 0
-            bookModel: visibleBooks
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 24
+                spacing: 16
 
-            // 接收图书被点击的信号
-            onBookClicked: function(index) {
-
-                // 根据下标获取当前点击的图书
-                let book = visibleBooks.get(index)
-
-                // 保存图书信息
-                readerBooksPage.selectedTitle = book.bookTitle
-                readerBooksPage.selectedAuthor = book.author
-                readerBooksPage.selectedIsbn = book.isbn
-
-                // 打开图书详情弹窗
-                bookDetailDialog.open()
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: "图书列表"; font.pixelSize: 20; font.bold: true; color: "#303b4c" }
+                    Item { Layout.fillWidth: true }
+                    Label {
+                        text: "本页 " + visibleBooks.count + " 本"
+                        color: "#909399"
+                        visible: !booksApi.loading && booksApi.error.length === 0
+                    }
+                }
+                BusyIndicator {
+                    Layout.alignment: Qt.AlignHCenter
+                    running: booksApi.loading
+                    visible: running
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: booksApi.error.length > 0
+                    text: booksApi.error
+                    color: "#c45656"
+                    wrapMode: Text.Wrap
+                }
+                Button {
+                    visible: booksApi.error.length > 0
+                    text: "重试"
+                    onClicked: readerBooksPage.searchBooks(activeKeyword, currentPage)
+                }
+                // 使用真实查询结果生成封面卡片；空列表提示由网格内部显示。
+                BookGridView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    visible: !booksApi.loading && booksApi.error.length === 0
+                    bookModel: visibleBooks
+                    onBookClicked: function(index) {
+                        let book = visibleBooks.get(index)
+                        // 复制当前模型项的数据，详情页不依赖列表模型对象的生命周期。
+                        let detail = {}
+                        for (let key in book)
+                            detail[key] = book[key]
+                        readerBooksPage.bookRequested(detail)
+                    }
+                }
+                // 加载或出错时也撑开内容区，把分页保留在底部。
+                Item {
+                    Layout.fillHeight: true
+                    visible: booksApi.loading || booksApi.error.length > 0
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    Button {
+                        text: "上一页"
+                        enabled: !booksApi.loading && booksApi.error.length === 0 && currentPage > 1
+                        onClicked: readerBooksPage.searchBooks(activeKeyword, currentPage - 1)
+                    }
+                    Label { text: currentPage + " / " + totalPages }
+                    Button {
+                        text: "下一页"
+                        enabled: !booksApi.loading && booksApi.error.length === 0 && currentPage < totalPages
+                        onClicked: readerBooksPage.searchBooks(activeKeyword, currentPage + 1)
+                    }
+                }
             }
         }
     }
@@ -99,47 +228,13 @@ Page {
         onBooksReceived: function(books, meta) {
             visibleBooks.clear()
             for (let book of books) visibleBooks.append(book)
-            currentPage = meta.page
-            totalPages = meta.total_pages
+            readerBooksPage.currentPage = meta.page
+            readerBooksPage.totalPages = meta.total_pages
         }
     }
     function searchBooks(keyword, page = 1) {
         activeKeyword = keyword
         visibleBooks.clear()
         booksApi.search(keyword, page, 20)
-    }
-    // 图书详情弹窗
-    Dialog {
-        id: bookDetailDialog
-
-        title: "图书详情"
-
-        anchors.centerIn: parent
-
-        width: 400
-
-        modal: true
-
-        standardButtons: Dialog.Ok
-
-        ColumnLayout {
-            spacing: 15
-
-            Label {
-                text: "书名：" + readerBooksPage.selectedTitle
-                font.pixelSize: 18
-                font.bold: true
-            }
-
-            Label {
-                text: "作者：" + readerBooksPage.selectedAuthor
-                font.pixelSize: 16
-            }
-
-            Label {
-                text: "ISBN：" + readerBooksPage.selectedIsbn
-                font.pixelSize: 16
-            }
-        }
     }
 }

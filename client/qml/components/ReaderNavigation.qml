@@ -1,6 +1,3 @@
-// 让 delegate 等内部组件能够明确访问外层的 navigation ID。
-pragma ComponentBehavior: Bound
-
 import QtQuick          // Rectangle、Item、Text 等基础界面类型
 import QtQuick.Controls // Button、Menu、MenuItem 等交互控件
 import QtQuick.Layouts  // RowLayout 和 Layout 布局属性
@@ -104,11 +101,20 @@ Rectangle {
             Menu {
                 id: accountMenu
                 y: accountButton.height
-                MenuItem { text: "个人信息"; onTriggered: navigation.accountRequested("profile") }
-                MenuItem { text: "修改密码"; onTriggered: navigation.accountRequested("password") }
+                MenuItem {
+                    text: "个人信息"
+                    onTriggered: navigation.accountRequested("profile")
+                }
+                MenuItem {
+                    text: "修改密码"
+                    onTriggered: navigation.accountRequested("password")
+                }
                 // 分隔一般账户操作和退出操作。
                 MenuSeparator {}
-                MenuItem { text: "退出登录"; onTriggered: navigation.accountRequested("logout") }
+                MenuItem {
+                    text: "退出登录"
+                    onTriggered: navigation.accountRequested("logout")
+                }
             }
         }
         // 账户功能未接入时，仅显示当前身份

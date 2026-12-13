@@ -6,6 +6,7 @@ import "../components"
 
 // 导航与页面容器，继续复用已扩展的 ReaderNavigation
 Page {
+    signal logoutRequested()
     id: adminHome
     property string currentSection: "home"
     property string initialLoanReaderId: ""
@@ -48,6 +49,11 @@ Page {
                 { key: "csv", label: "CSV 导入" }
             ]
             onPageRequested: function(section) { adminHome.openPage(section) }
+        }
+        Button {
+            text: "退出登录"
+            enabled: !adminHome.childSaving
+            onClicked: adminHome.logoutRequested()
         }
         Loader {
             id: pageLoader

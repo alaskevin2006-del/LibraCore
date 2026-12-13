@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick          // Rectangle 等基础界面类型
 import QtQuick.Controls // Page、StackView、Dialog、Label 等控件
+import LibraCore.Network 1.0
 import QtQuick.Layouts  // ColumnLayout 和 Layout 布局属性
 // 导入公共组件所在的目录，使本文件能使用 ReaderNavigation。
 import "../components"
@@ -11,9 +12,145 @@ import "../components"
 Page {
     // 本文件中用 readerHome 引用读者端根页面。
     id: readerHome
+    property string displayName: "读者"
+    property var currentUser: ({})
+    property bool previewMode: false
+    // 演示记录只用于开发预览，不代表服务端借阅。
+    property var previewLoans: [
+        { book_title: "编译原理", borrowed_at: "2026-12-01", due_at: "待规则确认", returned_at: "", status: "active",
+          book: { id: "demo-compilers", available_copies: 2, title: "编译原理", author: "Alfred V. Aho", publisher: "机械工业出版社", isbn: "9787302330882", category: "计算机科学", publish_year: 2008, description: "开发预览图书，仅用于检查页面跳转。" } },
+        { book_title: "活着", borrowed_at: "2026-11-20", due_at: "—", returned_at: "2026-11-28", status: "returned",
+          book: { id: "demo-to-live", available_copies: 3, title: "活着", author: "余华", publisher: "作家出版社", isbn: "9787506365437", category: "文学", description: "开发预览图书，仅用于检查页面跳转。" } }
+    ]
+    property var serverLoans: []
+    property string loanRequest: ""
+    property string copyRequest: ""
+    property string borrowRequest: ""
+    property var pendingBook: null
+    property int loanPage: 1
+    property int copyPage: 1
+    property var collectedLoans: []
+    property string loanMessage: ""
+    readonly property bool borrowing: copyRequest !== "" || borrowRequest !== ""
+    function loadLoans() {
+        if (previewMode || loanRequest !== "") return
+        loanMessage = ""
+        loanPage = 1
+        collectedLoans = []
+        requestLoanPage()
+    }
+    function requestLoanPage() {
+        loanRequest = ApiClient.request("GET", "/api/v1/me/loans", {page: loanPage, page_size: 100}, null, true)
+    }
+    function borrowBook(book) {
+        if (previewMode) { simulateBorrow(book); return }
+        if (borrowing) return
+        loanMessage = ""
+        pendingBook = book
+        copyPage = 1
+        requestCopies()
+    }
+    function requestCopies() {
+        copyRequest = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(pendingBook.id) + "/copies",
+            {page: copyPage, page_size: 100}, null, false)
+    }
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            let kind = id === readerHome.loanRequest ? "list" : id === readerHome.copyRequest ? "copies" : id === readerHome.borrowRequest ? "borrow" : ""
+            if (!kind) return
+            if (kind === "list") readerHome.loanRequest = ""
+            if (kind === "copies") readerHome.copyRequest = ""
+            if (kind === "borrow") readerHome.borrowRequest = ""
+            if (result.status === 401) { readerHome.logoutRequested(); return }
+            if (!result.ok) {
+                readerHome.loanMessage = result.status === 409 ? "该副本已不可借，请刷新后重试" : result.message
+                return
+            }
+            let body = result.body
+            if (kind === "borrow") {
+                readerHome.loanMessage = "借阅成功"
+                readerHome.loadLoans()
+                readerHome.loanMessage = "借阅成功"
+                // 服务端重新查询库存，避免使用旧的列表数量。
+                readerHome.refreshBookRequest = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(readerHome.pendingBook.id), {}, null, false)
+                return
+            }
+            if (!body || !Array.isArray(body.data) || !body.meta || !Number.isInteger(body.meta.total_pages)) {
+                readerHome.loanMessage = "服务器响应格式错误"
+                return
+            }
+            if (kind === "list") {
+                readerHome.collectedLoans = readerHome.collectedLoans.concat(body.data)
+                if (readerHome.loanPage < body.meta.total_pages) { readerHome.loanPage++; readerHome.requestLoanPage() }
+                else readerHome.serverLoans = readerHome.collectedLoans
+            } else {
+                let available = body.data.find(copy => copy.status === "available")
+                if (available) readerHome.borrowRequest = ApiClient.request("POST", "/api/v1/loans", {}, {copy_id: available.id}, true)
+                else if (readerHome.copyPage < body.meta.total_pages) { readerHome.copyPage++; readerHome.requestCopies() }
+                else readerHome.loanMessage = "暂无可借副本"
+            }
+        }
+    }
+    property string refreshBookRequest: ""
+    property var refreshedBooks: ({})
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            if (id !== readerHome.refreshBookRequest) return
+            readerHome.refreshBookRequest = ""
+            if (result.ok && result.body && result.body.data) {
+                let books = Object.assign({}, readerHome.refreshedBooks)
+                books[String(result.body.data.id)] = result.body.data
+                readerHome.refreshedBooks = books
+            }
+        }
+    }
+    Component.onCompleted: loadLoans()
+    signal logoutRequested()
     // 当前已打开的主页面标识，传给导航栏以显示选中状态。
     // 默认 home 对应平台首页；它只是字符串，不会自己切换页面。
     property string currentPage: "home"
+
+    // 放在读者端外壳中，切换页面不会丢失；当前仅保存在本次运行内。
+    QtObject {
+        id: favoritesStore
+        property var books: []
+        function contains(book) {
+            return book && book.id !== undefined && books.some(item => String(item.id) === String(book.id))
+        }
+        function toggle(book) {
+            if (!book || book.id === undefined || book.id === null) return
+            if (contains(book)) {
+                books = books.filter(item => String(item.id) !== String(book.id))
+            } else {
+                let copy = {}
+                for (let key in book) copy[key] = book[key]
+                books = books.concat([copy])
+            }
+        }
+    }
+    function isBorrowed(book) {
+        return (previewMode ? previewLoans : serverLoans).some(loan => loan.status === "active" && String(loan.book_id || (loan.book && loan.book.id)) === String(book.id))
+    }
+    // 按图书 ID 保存模拟库存。重新赋值整个对象，让 QML 通知页面更新。
+    property var previewAvailability: ({})
+    function currentBook(book) {
+        if (!previewMode) return refreshedBooks[String(book.id)] || book
+        if (previewAvailability[String(book.id)] === undefined) return book
+        let copy = Object.assign({}, book)
+        copy.available_copies = previewAvailability[String(book.id)]
+        return copy
+    }
+    function simulateBorrow(book) {
+        let current = currentBook(book)
+        if (!previewMode || isBorrowed(book) || !(Number(current.available_copies) > 0)) return
+        let counts = Object.assign({}, previewAvailability)
+        counts[String(book.id)] = Number(current.available_copies) - 1
+        previewAvailability = counts
+        previewLoans = [{ book_title: book.title, book: currentBook(book), status: "active",
+            borrowed_at: Qt.formatDate(new Date(), "yyyy-MM-dd"), due_at: "待规则确认", returned_at: "" }].concat(previewLoans)
+    }
     // 整个读者端内容区的浅灰背景。
     background: Rectangle { color: "#f5f6f8" }
 
@@ -21,10 +158,10 @@ Page {
     // 导航按钮和首页的查询按钮都调用这里，避免各处重复写跳转逻辑。
     function openPage(pageName) {
         // 页面过渡时忽略重复点击，避免连续执行多个栈操作。
-        if (readerStack.busy)
+        if (readerStack.busy || borrowing)
             return
 
-        if (pageName !== "home" && pageName !== "books") {
+        if (pageName !== "home" && pageName !== "books" && pageName !== "favorites" && pageName !== "loans") {
             placeholderTitle.text = pageName === "favorites" ? "我的收藏" : "我的借阅"
             placeholderDialog.open()
             return
@@ -39,8 +176,9 @@ Page {
         if (currentPage === pageName)
             return
 
+        if (pageName === "loans") loadLoans()
         currentPage = pageName
-        readerStack.replace(pageName === "home" ? indexComponent : booksComponent)
+        readerStack.replace(pageName === "home" ? indexComponent : pageName === "books" ? booksComponent : pageName === "favorites" ? favoritesComponent : loansComponent)
     }
 
     // 接收首页公告数据，在首页上方增加一个详情页，不销毁原首页。
@@ -57,6 +195,13 @@ Page {
         })
     }
 
+    // 增加详情页，保留原大厅的查询、分页和滚动状态。
+    function openBook(book) {
+        if (readerStack.busy || (currentPage !== "books" && currentPage !== "favorites" && currentPage !== "loans") || readerStack.depth !== 1)
+            return
+        readerStack.push(bookDetailComponent, { sourceBook: book, returnLabel: currentPage === "loans" ? "我的借阅" : currentPage === "favorites" ? "我的收藏" : "图书大厅" })
+    }
+
     // 从上到下排列：固定导航栏 → 剩余空间中的页面容器。
     ColumnLayout {
         // 这里的 parent 是最外层 Page，布局填满整个读者端。
@@ -69,12 +214,22 @@ Page {
             // 左边是导航组件的属性，右边是本文件根页面的属性。
             // 这是绑定：根页面状态改变时，导航选中样式自动更新。
             currentPage: readerHome.currentPage
+            displayName: readerHome.displayName
             // 接收导航组件的 pageRequested 信号，再把标识交给 openPage。
             // 例如点击“图书大厅”：pageName 的值就是 "books"。
             onPageRequested: function(pageName) { readerHome.openPage(pageName) }
             // 接收头像菜单操作：profile / password / logout。
-            // 当前都只是提示；尚未修改密码、清除 Token 或执行真实退出。
+            // 退出交给 Main 清理会话，其余账户入口暂为占位。
             onAccountRequested: function(action) {
+                if (action === "logout") {
+                    readerHome.logoutRequested()
+                    return
+                }
+                if (action === "profile") {
+                    if (!readerStack.busy && readerStack.currentItem.objectName !== "profilePage")
+                        readerStack.push(profileComponent)
+                    return
+                }
                 placeholderTitle.text = action === "profile" ? "个人信息" : action === "password" ? "修改密码" : "退出登录"
                 // 更新提示标题后，打开公共占位弹窗。
                 placeholderDialog.open()
@@ -114,10 +269,63 @@ Page {
     Component {
         id: booksComponent
         ReaderBooksPage {
+            onBookRequested: function(book) { readerHome.openBook(book) }
             // 覆盖该页面的背景：白色面板，圆角半径为 12。
             background: Rectangle { color: "white"; radius: 12 }
         }
     }
+    Component {
+        id: favoritesComponent
+        MyFavoritesPage {
+            favoriteStore: favoritesStore
+            onBookRequested: function(book) { readerHome.openBook(book) }
+        }
+    }
+    Component {
+        id: loansComponent
+        MyLoansPage {
+            previewMode: readerHome.previewMode
+            loans: readerHome.previewMode ? readerHome.previewLoans : readerHome.serverLoans
+            loading: readerHome.loanRequest !== ""
+            message: readerHome.loanMessage
+            onRefreshRequested: readerHome.loadLoans()
+            onBookRequested: function(book) { readerHome.openBook(book) }
+        }
+    }
+    // 页面内容在 BookDetailPage 中绘制，这里只管理返回。
+    Component {
+        id: bookDetailComponent
+        BookDetailPage {
+            property var sourceBook: ({})
+            book: readerHome.currentBook(sourceBook)
+            favoriteStore: favoritesStore
+            previewMode: readerHome.previewMode
+            borrowed: readerHome.isBorrowed(book)
+            borrowing: readerHome.borrowing
+            message: readerHome.loanMessage
+            onBorrowRequested: function(book) {
+                readerHome.borrowBook(book)
+            }
+            onBackRequested: {
+                if (!readerStack.busy && readerStack.depth > 1)
+                    readerStack.pop()
+            }
+        }
+    }
+
+    Component {
+        id: profileComponent
+        ProfilePage {
+            objectName: "profilePage"
+            user: readerHome.currentUser
+            previewMode: readerHome.previewMode
+            onBackRequested: {
+                if (!readerStack.busy && readerStack.depth > 1)
+                    readerStack.pop()
+            }
+        }
+    }
+
     // 公告详情模板：界面由 AnnouncementPage 绘制，这里只管理返回。
     Component {
         id: announcementComponent
