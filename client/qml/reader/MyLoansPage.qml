@@ -19,6 +19,11 @@ Page {
             || (statusFilter === "已归还" && loan.status === "returned")
         return matchesStatus && String(loan.book_title || "").toLowerCase().includes(keyword.trim().toLowerCase())
     })
+    function displayDate(value) {
+        if (!value) return "—"
+        let date = new Date(value)
+        return isNaN(date.getTime()) ? String(value) : Qt.formatDateTime(date, "yyyy-MM-dd HH:mm")
+    }
     signal bookRequested(var book)
     background: Rectangle { color: "#f7f7f9" }
 
@@ -158,7 +163,7 @@ Page {
                         Row {
                             anchors.fill: parent
                             Repeater {
-                                model: [loanRow.modelData.book_title || "暂无书名", loanRow.modelData.borrowed_at || "—", loanRow.modelData.due_at || "—", loanRow.modelData.returned_at || "—", loanRow.modelData.status === "active" ? "借阅中" : "已归还"]
+                                model: [loanRow.modelData.book_title || "暂无书名", root.displayDate(loanRow.modelData.borrowed_at), root.displayDate(loanRow.modelData.due_at), root.displayDate(loanRow.modelData.returned_at), loanRow.modelData.status === "active" ? "借阅中" : "已归还"]
                                 delegate: Label {
                                     required property var modelData
                                     required property int index

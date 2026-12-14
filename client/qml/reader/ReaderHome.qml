@@ -35,6 +35,7 @@ Page {
     function loadLoans() {
         if (previewMode || loanRequest !== "") return
         loanMessage = ""
+        detailRequests = ({})
         loanPage = 1
         collectedLoans = []
         requestLoanPage()
@@ -67,7 +68,15 @@ Page {
                 readerHome.loanMessage = result.status === 409 ? "该副本已不可借，请刷新后重试" : result.message
                 return
             }
-            let body = result.body
+            // QVariantList reaches QML as a sequence, not a native JS Array.
+            // Normalize the JSON boundary before array validation/find/concat.
+            let body = null
+            try {
+                body = JSON.parse(JSON.stringify(result.body))
+            } catch (error) {
+                readerHome.loanMessage = "服务器响应格式错误：无法读取响应数据"
+                return
+            }
             if (kind === "borrow") {
                 readerHome.loanMessage = "借阅成功"
                 readerHome.loadLoans()
@@ -83,12 +92,72 @@ Page {
             if (kind === "list") {
                 readerHome.collectedLoans = readerHome.collectedLoans.concat(body.data)
                 if (readerHome.loanPage < body.meta.total_pages) { readerHome.loanPage++; readerHome.requestLoanPage() }
-                else readerHome.serverLoans = readerHome.collectedLoans
+                else {
+                    readerHome.serverLoans = readerHome.collectedLoans
+                    readerHome.enrichLoans()
+                }
             } else {
                 let available = body.data.find(copy => copy.status === "available")
                 if (available) readerHome.borrowRequest = ApiClient.request("POST", "/api/v1/loans", {}, {copy_id: available.id}, true)
                 else if (readerHome.copyPage < body.meta.total_pages) { readerHome.copyPage++; readerHome.requestCopies() }
                 else readerHome.loanMessage = "暂无可借副本"
+            }
+        }
+    }
+    // Deduplicate lookups per refresh; stale responses cannot change a new list.
+    property var detailRequests: ({})
+    property var copyBooks: ({})
+    property var loanBooks: ({})
+    function enrichLoans() {
+        detailRequests = ({})
+        copyBooks = ({})
+        loanBooks = ({})
+        let copies = ({})
+        for (let loan of serverLoans) {
+            if (!loan.copy_id || copies[String(loan.copy_id)]) continue
+            copies[String(loan.copy_id)] = true
+            let id = ApiClient.request("GET", "/api/v1/copies/" + encodeURIComponent(loan.copy_id), {}, null, false)
+            detailRequests[id] = {kind: "copy", copyId: String(loan.copy_id)}
+        }
+    }
+    function applyLoanBooks() {
+        serverLoans = serverLoans.map(function(loan) {
+            let book = loanBooks[copyBooks[String(loan.copy_id)]]
+            if (!book) return loan
+            return Object.assign({}, loan, {book: book, book_id: book.id, book_title: book.title})
+        })
+    }
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            let request = readerHome.detailRequests[id]
+            if (!request) return
+            delete readerHome.detailRequests[id]
+            if (!result.ok || !result.body || !result.body.data) {
+                readerHome.loanMessage = "借阅记录已加载，部分图书信息加载失败，请刷新重试"
+                return
+            }
+            let data = JSON.parse(JSON.stringify(result.body.data))
+            if (request.kind === "copy") {
+                if (!data.book_id) {
+                    readerHome.loanMessage = "副本响应缺少图书编号，请联系管理员"
+                    return
+                }
+                let bookId = String(data.book_id)
+                readerHome.copyBooks[request.copyId] = bookId
+                if (readerHome.loanBooks[bookId]) { readerHome.applyLoanBooks(); return }
+                // A null cache entry marks an in-flight lookup for this book.
+                if (Object.prototype.hasOwnProperty.call(readerHome.loanBooks, bookId)) return
+                readerHome.loanBooks[bookId] = null
+                let bookRequest = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(bookId), {}, null, false)
+                readerHome.detailRequests[bookRequest] = {kind: "book", bookId: bookId}
+            } else {
+                if (!data.id || typeof data.title !== "string") {
+                    readerHome.loanMessage = "图书响应缺少编号或书名，请联系管理员"
+                    return
+                }
+                readerHome.loanBooks[request.bookId] = data
+                readerHome.applyLoanBooks()
             }
         }
     }
