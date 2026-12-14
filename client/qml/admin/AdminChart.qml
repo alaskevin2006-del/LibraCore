@@ -100,7 +100,7 @@ Rectangle {
                 }
             }
         }
-        // 柱状图：用真实数据决定柱高，书名通过悬停提示查看。
+        // 柱状图：用真实数据决定柱高，书名显示在柱子下方。
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -133,9 +133,6 @@ Rectangle {
                         text: bar.modelData.label
                         elide: Text.ElideRight
                         color: "#606266"
-                        ToolTip.visible: hover.hovered
-                        ToolTip.text: bar.modelData.label
-                        HoverHandler { id: hover }
                     }
                 }
             }

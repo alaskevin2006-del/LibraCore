@@ -9,10 +9,13 @@ Page {
     property var book: ({})
     property string note: ""
     property string feedback: ""
+    property bool feedbackSuccess: false
+    signal feedbackDismissed()
     property bool busy: false
     property bool hasBookId: false
     property bool canEdit: false
     property bool canManage: false
+    property bool canArchive: false
 
     signal backRequested()
     signal refreshRequested()
@@ -69,7 +72,8 @@ Page {
                 }
                 Item { Layout.fillWidth: true }
                 AdminButton {
-                    text: "刷新详情"
+                    text: "刷新"
+
                     enabled: detail.hasBookId && !detail.busy
                     onClicked: detail.refreshRequested()
                 }
@@ -184,9 +188,15 @@ Page {
                             AdminButton {
                                 text: "下架书目"
                                 dangerAction: true
-                                enabled: detail.canManage && !detail.busy
+                                enabled: detail.canArchive && !detail.busy
                                 onClicked: detail.archiveRequested()
                             }
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: detail.canManage && !detail.canArchive && !detail.busy
+                            text: "该书仍有未归还馆藏，请在全部归还后再下架。"
+                            color: "#c45656"; wrapMode: Text.Wrap
                         }
                         Label {
                             Layout.fillWidth: true
@@ -239,13 +249,10 @@ Page {
                         wrapMode: Text.Wrap
                         color: "#909399"
                     }
-                    Label {
+                    AdminNotice {
                         Layout.fillWidth: true
-                        visible: detail.feedback !== ""
-                        text: detail.feedback
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        color: "#606266"
+                        message: detail.feedback; success: detail.feedbackSuccess
+                        onDismissed: detail.feedbackDismissed()
                     }
                 }
             }

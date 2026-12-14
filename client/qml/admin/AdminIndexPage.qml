@@ -2,11 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import LibraCore.Network 1.0
-import client
 
-// 管理首页：只统计真实分页数据；不能确认完整性时不显示图表或导出。
+// 管理首页：只统计真实分页数据；不能确认完整性时不显示图表。
 Page {
     id: page
     signal sectionRequested(string section)
@@ -19,7 +17,6 @@ Page {
     property string loanMessage: ""
     property string categoryMessage: ""
     property string loanChartMessage: ""
-    property string exportMessage: ""
     property string readerRequest: ""
     property string loanRequest: ""
     property bool scanningBooks: false
@@ -85,7 +82,6 @@ Page {
         bookCount = readerCount = loanCount = "—"
         bookMessage = readerMessage = loanMessage = "正在查询"
         categoryMessage = loanChartMessage = "正在读取分页数据…"
-        exportMessage = ""
         bookComplete = false
         bookRows = []
         loanRows = []
@@ -278,35 +274,6 @@ Page {
         }
     }
 
-    // CSV 每个字段都加引号，并转义双引号；避免表格软件把文字识别为公式。
-    function csvCell(value) {
-        let text = value === undefined || value === null ? "" : String(value)
-        if (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text)) text = "'" + text
-        return '"' + text.replace(/"/g, '""') + '"'
-    }
-
-    function exportBooks(url) {
-        if (!bookComplete || scanningBooks) return
-        let fields = ["id", "title", "author", "isbn", "publisher", "category",
-                      "published_on", "description", "status", "total_copies", "available_copies"]
-        let lines = [fields.join(",")]
-        for (let row of bookRows) {
-            let cells = []
-            for (let field of fields) cells.push(csvCell(row[field]))
-            lines.push(cells.join(","))
-        }
-        let error = csvWriter.save(url, lines.join("\r\n") + "\r\n")
-        exportMessage = error === "" ? "已导出 " + bookRows.length + " 条真实书目记录" : "导出失败：" + error
-    }
-    AdminCsvWriter { id: csvWriter }
-    FileDialog {
-        id: saveDialog
-        title: "保存图书 CSV 文件"
-        fileMode: FileDialog.SaveFile
-        nameFilters: ["CSV 文件 (*.csv)"]
-        defaultSuffix: "csv"
-        onAccepted: page.exportBooks(selectedFile)
-    }
     Component.onCompleted: refreshData()
 
     ScrollView {
@@ -328,14 +295,7 @@ Page {
                     Label { text: "馆藏与借阅业务概览"; color: "#909399" }
                 }
                 Item { Layout.fillWidth: true }
-                AdminButton { text: "刷新数据"; enabled: !page.loading; onClicked: page.refreshData() }
-                AdminButton { primaryAction: true; text: "导出书目 CSV"; enabled: page.bookComplete && !page.scanningBooks; onClicked: saveDialog.open() }
-            }
-            Label {
-                Layout.fillWidth: true
-                visible: page.exportMessage !== ""
-                text: page.exportMessage
-                wrapMode: Text.Wrap
+                AdminButton { text: "刷新"; enabled: !page.loading; onClicked: page.refreshData() }
             }
             GridLayout {
                 Layout.fillWidth: true
@@ -397,7 +357,7 @@ Page {
             }
             Label {
                 Layout.fillWidth: true
-                text: "统计与 CSV 依据本次图书列表的全部分页（非事务快照）。缺失字段导出为空；归档书目等未返回数据不在范围内。"
+                text: "统计根据本次查询的全部图书记录计算，不包含服务器未返回的书目。"
                 color: "#909399"
                 wrapMode: Text.Wrap
             }

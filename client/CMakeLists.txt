@@ -54,6 +54,9 @@ qt_add_qml_module(appclient
         qml/components/BookCard.qml
         qml/components/BookGridView.qml
         qml/admin/AdminBooksPage.qml
+        qml/admin/AdminNotice.qml
+        qml/admin/AdminPagedQuery.qml
+        qml/admin/AdminBookExport.qml
         qml/admin/AdminBookDetailPage.qml
         qml/admin/AdminDialog.qml
         qml/admin/BookCopiesDialog.qml
