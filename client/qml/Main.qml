@@ -19,8 +19,11 @@ ApplicationWindow {
     property double expiresAt: 0
 
     function logout() {
+<<<<<<< HEAD
         if (currentUser !== null)
             ApiClient.request("POST", "/api/v1/auth/logout", {}, null, true)
+=======
+>>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
         ApiClient.clearAccessToken()
         previewRole = ""
         currentUser = null

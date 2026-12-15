@@ -4,242 +4,227 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
-Dialog {
+AdminDialog {
     id: dialog
     title: "馆藏管理 · " + bookTitle
-    width: Math.min(720, parent.width - 30)
-    height: Math.min(540, parent.height - 30)
-    modal: true
+    width: Math.min(860, parent.width - 30)
+    height: Math.min(560, parent.height - 30)
     closePolicy: Popup.NoAutoClose
-
-    // 当前书目、分页、选中副本与请求状态
     property string bookId: ""
     property string bookTitle: ""
-    property string queryId: ""
+    property var copies: []
+    property var targetCopy: null
+    property bool editing: false
     property string writeId: ""
     property string writeMethod: ""
-    property int currentPage: 1
-    property int requestedPage: 1
-    property int totalPages: 0
-    property var selectedCopy: ({})
+    property string submittedBarcode: ""
+    property string confirmedCopyId: ""
     property string queryError: ""
+    property string formError: ""
     property string feedback: ""
-    property string retireError: ""
+    property bool success: false
+    property string pendingSuccess: ""
     property bool changed: false
-    readonly property bool loading: queryId !== ""
+    property int currentPage: 1
+    readonly property int totalPages: Math.ceil(copies.length / 20)
+    readonly property bool loading: copyQuery.loading
     readonly property bool saving: writeId !== ""
     readonly property bool busy: loading || saving
-    readonly property bool hasSelection: selectedCopy.id !== undefined
-
-    ListModel { id: copyModel }
-
+    readonly property var activeCopies: copies.filter(c => c.status !== "retired")
+    readonly property var availableCopies: copies.filter(c => c.status === "available")
     function openForBook(id, name) {
-        bookId = id
-        bookTitle = name
-        changed = false
-        feedback = ""
-        open()
-        loadCopies(1)
+        bookId = id; bookTitle = name; changed = false; feedback = ""; pendingSuccess = ""; copies = []; currentPage = 1
+        open(); loadCopies()
     }
-
-    function loadCopies(pageNumber) {
-        if (saving) return
-        requestedPage = pageNumber
-        selectedCopy = ({})
-        barcodeInput.clear()
+    function loadCopies() {
+        if (busy) return
         queryError = ""
-        copyModel.clear()
-        queryId = ApiClient.request("GET", "/api/v1/books/" + bookId + "/copies",
-                                    { page: pageNumber, page_size: 20 }, null, true)
+        copyQuery.start("/api/v1/books/" + bookId + "/copies", {})
     }
-
-    function validId(value) {
-        return typeof value === "string" && /^[1-9][0-9]*$/.test(value)
-    }
-
-    function errorText(result) {
-        if (result.status === 404 || result.status === 405) return "接口或资源待联调（HTTP " + result.status + "）"
-        if (result.status === 401) return "请先使用管理员账号登录"
-        if (result.status === 403) return "当前账号没有馆藏管理权限"
-        if (result.code === "DUPLICATE_RESOURCE") return "副本条码重复"
-        if (result.body && result.body.detail) return String(result.body.detail)
-        return result.message || "请求失败，请检查服务器"
-    }
-
-    // 只发送契约允许的 barcode，不直接修改副本借阅状态
-    function saveCopy(edit) {
-        if (busy) return
-        if (edit && (!hasSelection || selectedCopy.status === "retired")) return
-        let barcode = barcodeInput.text.trim()
-        if (barcode === "") {
-            feedback = "请输入副本条码"
-            return
-        }
-        if (edit) {
-            sendWrite("PATCH", "/api/v1/copies/" + selectedCopy.id, { barcode: barcode })
-        } else {
-            sendWrite("POST", "/api/v1/books/" + bookId + "/copies", { barcode: barcode })
-        }
-    }
-
-    function sendWrite(method, path, body) {
-        if (busy) return
-        feedback = ""
-        retireError = ""
-        writeMethod = method
-        writeId = ApiClient.request(method, path, {}, body, true)
-    }
-
-    function showCopies(body) {
-        if (!body || !body.data || typeof body.data === "string" || !Number.isInteger(body.data.length) || !body.meta ||
-            !Number.isInteger(body.meta.page) || body.meta.page < 1 ||
-            !Number.isInteger(body.meta.total_pages) || body.meta.total_pages < 0) {
-            queryError = "副本列表或分页响应格式错误"
-            return
-        }
-        for (let copy of body.data) {
-            if (!copy || !validId(copy.id) || copy.book_id !== bookId || typeof copy.barcode !== "string" ||
-                ["available", "borrowed", "retired"].indexOf(copy.status) === -1) {
-                queryError = "馆藏副本字段与接口契约不一致"
-                return
+    function showError(message) { success = false; feedback = message }
+    AdminPagedQuery {
+        id: copyQuery
+        onCompleted: function(rows) {
+            for (let c of rows) {
+                if (copyQuery.normalizeId(c.book_id) !== dialog.bookId || typeof c.barcode !== "string" || ["available","borrowed","retired"].indexOf(c.status) < 0) {
+                    dialog.queryError = "馆藏资料不完整，请刷新"; dialog.finishRefresh(false); return
+                }
             }
+            dialog.copies = rows
+            dialog.currentPage = Math.max(1, Math.min(dialog.currentPage, dialog.totalPages))
+            if (dialog.pendingSuccess !== "") {
+                let latest = rows.find(c => copyQuery.normalizeId(c.id) === dialog.confirmedCopyId)
+                let verified = dialog.writeMethod === "DELETE" ? (!latest || latest.status === "retired") : (latest && latest.barcode === dialog.submittedBarcode)
+                if (!verified) {
+                    dialog.pendingSuccess = ""
+                    dialog.showError("操作已收到成功响应，但最新馆藏未显示预期变更，请核对")
+                }
+            }
+            dialog.finishRefresh(true)
         }
-        for (let copy of body.data) {
-            copyModel.append({ copyId: copy.id, barcode: copy.barcode, copyStatus: copy.status })
+        onFailed: function(message) { dialog.queryError = message; dialog.finishRefresh(false) }
+    }
+    function finishRefresh(ok) {
+        if (pendingSuccess !== "") {
+            success = ok
+            feedback = pendingSuccess + (ok ? "" : "；列表更新失败，请刷新")
+            pendingSuccess = ""
         }
-        currentPage = body.meta.page
-        totalPages = body.meta.total_pages
     }
-
-    function statusText(status) {
-        if (status === "available") return "可借"
-        if (status === "borrowed") return "已借出"
-        return "已退藏"
+    function openEditor(copy) {
+        if (busy || queryError !== "") return
+        targetCopy = copy; editing = copy !== null; formError = ""
+        barcodeInput.text = editing ? copy.barcode : ""
+        editor.open(); barcodeInput.forceActiveFocus(); barcodeInput.selectAll()
     }
-
+    function submit() {
+        let value = barcodeInput.text.trim()
+        if (busy || value === "" || (editing && value === targetCopy.barcode)) return
+        if (copies.some(c => c.barcode === value && (!editing || copyQuery.normalizeId(c.id) !== copyQuery.normalizeId(targetCopy.id)))) { formError = "该馆藏编号已存在"; return }
+        submittedBarcode = value
+        writeMethod = editing ? "PATCH" : "POST"
+        formError = ""
+        writeId = ApiClient.request(writeMethod, editing ? "/api/v1/copies/" + targetCopy.id : "/api/v1/books/" + bookId + "/copies", {}, {barcode: value}, true)
+    }
+    function removeCopy(copy) { targetCopy = copy; formError = ""; retireDialog.open() }
+    function submitRemove() {
+        if (busy || !targetCopy || targetCopy.status !== "available") return
+        writeMethod = "DELETE"; formError = ""
+        writeId = ApiClient.request("DELETE", "/api/v1/copies/" + targetCopy.id, {}, null, true)
+    }
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
-            if (id === dialog.queryId) {
-                dialog.queryId = ""
-                if (!result.ok || result.status !== 200) {
-                    dialog.queryError = dialog.errorText(result)
-                    return
-                }
-                dialog.showCopies(result.body)
-                return
-            }
             if (dialog.writeId === "" || id !== dialog.writeId) return
             dialog.writeId = ""
-            let expected = 200
-            if (dialog.writeMethod === "POST") expected = 201
-            if (dialog.writeMethod === "DELETE") expected = 204
+            let expected = dialog.writeMethod === "POST" ? 201 : dialog.writeMethod === "PATCH" ? 200 : 204
             if (!result.ok || result.status !== expected) {
-                dialog.feedback = dialog.errorText(result)
-                if (result.errorKind === "network" || result.errorKind === "json")
-                    dialog.feedback += "；写入结果未确认，请刷新核对后再试。"
-                dialog.retireError = dialog.feedback
+                dialog.formError = result.code === "DUPLICATE_RESOURCE" ? "该馆藏编号已存在" : result.code === "RESOURCE_IN_USE" ? "该册图书尚未归还，无法移除" : copyQuery.errorText(result)
+                if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)) {
+                    dialog.changed = true; editor.close(); retireDialog.close(); dialog.showError("操作结果未确认，请核对最新馆藏后再操作"); dialog.loadCopies()
+                }
                 return
             }
+            let row = result.body ? result.body.data : null
+            if (dialog.writeMethod !== "DELETE" && (!row || copyQuery.normalizeId(row.id) === "" || copyQuery.normalizeId(row.book_id) !== dialog.bookId || row.barcode !== dialog.submittedBarcode || (dialog.writeMethod === "PATCH" && copyQuery.normalizeId(row.id) !== copyQuery.normalizeId(dialog.targetCopy.id)))) {
+                dialog.changed = true; editor.close(); dialog.showError("服务器返回的编号与提交内容不一致，请核对最新馆藏"); dialog.loadCopies(); return
+            }
             dialog.changed = true
-            dialog.feedback = "操作成功，正在刷新副本列表"
-            retireDialog.close()
-            dialog.loadCopies(1)
+            dialog.confirmedCopyId = dialog.writeMethod === "DELETE" ? copyQuery.normalizeId(dialog.targetCopy.id) : copyQuery.normalizeId(row.id)
+            dialog.pendingSuccess = dialog.writeMethod === "PATCH" ? "馆藏编号修改成功" : dialog.writeMethod === "POST" ? "馆藏新增成功" : "馆藏已移除"
+            editor.close(); retireDialog.close(); dialog.loadCopies()
         }
     }
-
     contentItem: ColumnLayout {
-        spacing: 8
-        Label { Layout.fillWidth: true; text: "每个条码代表一册实体图书。借阅状态由后端借还事务维护。"; wrapMode: Text.Wrap }
+        spacing: 10
+        Label { Layout.fillWidth: true; text: dialog.loading || dialog.queryError !== "" ? "馆藏数量暂未确认" : "馆藏总量：" + dialog.activeCopies.length + " 册     可借：" + dialog.availableCopies.length + " 册     已借出：" + (dialog.activeCopies.length - dialog.availableCopies.length) + " 册"; wrapMode: Text.Wrap }
         RowLayout {
-            Layout.fillWidth: true
-            enabled: !dialog.busy
-            AdminField { id: barcodeInput; Layout.fillWidth: true; maximumLength: 64; placeholderText: "输入唯一馆藏条码" }
-            AdminButton { primaryAction: true; text: "新增副本"; onClicked: dialog.saveCopy(false) }
-            AdminButton { text: "修改条码"; enabled: dialog.hasSelection && dialog.selectedCopy.status !== "retired"; onClicked: dialog.saveCopy(true) }
+            Item { Layout.fillWidth: true }
+            AdminButton { text: "＋ 新增馆藏"; primaryAction: true; enabled: !dialog.busy && dialog.queryError === ""; onClicked: dialog.openEditor(null) }
+            AdminButton { text: "刷新"; enabled: !dialog.busy; onClicked: dialog.loadCopies() }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            enabled: !dialog.busy
-            AdminButton {
-                text: "退藏选中副本"
-                enabled: dialog.hasSelection && dialog.selectedCopy.status === "available"
-                onClicked: { dialog.retireError = ""; retireDialog.open() }
-            }
-            AdminButton { text: "刷新"; onClicked: dialog.loadCopies(dialog.currentPage) }
-            Label { Layout.fillWidth: true; text: dialog.hasSelection ? "已选：" + dialog.selectedCopy.barcode : "点击副本行选择"; elide: Text.ElideRight }
-        }
-        Label { Layout.fillWidth: true; text: dialog.feedback; visible: text !== ""; wrapMode: Text.Wrap }
-        BusyIndicator { running: dialog.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
-        Label { Layout.fillWidth: true; text: dialog.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        AdminButton { text: "重试查询"; visible: dialog.queryError !== ""; enabled: !dialog.busy; onClicked: dialog.loadCopies(dialog.requestedPage) }
-        Label { text: "暂无馆藏副本"; visible: !dialog.loading && dialog.queryError === "" && copyModel.count === 0 }
-        ListView {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 3
-            model: copyModel
-            visible: !dialog.loading && dialog.queryError === ""
-            delegate: Rectangle {
-                id: copyRow
-                required property string copyId
-                required property string barcode
-                required property string copyStatus
-                width: ListView.view.width
-                height: 46
-                radius: 6
-                color: dialog.selectedCopy.id === copyId ? "#e8f3ff" : "#f5f7fa"
-                border.color: dialog.selectedCopy.id === copyId ? "#409eff" : "#ebeef5"
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 8
-                    Label { text: copyRow.barcode; Layout.fillWidth: true; elide: Text.ElideRight }
-                    Label { text: dialog.statusText(copyRow.copyStatus) }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: !dialog.busy
-                    onClicked: {
-                        dialog.selectedCopy = { id: copyRow.copyId, barcode: copyRow.barcode, status: copyRow.copyStatus }
-                        barcodeInput.text = copyRow.barcode
+        AdminNotice { Layout.fillWidth: true; message: dialog.feedback; success: dialog.success; onDismissed: dialog.feedback = "" }
+        Label { text: "正在加载馆藏…"; visible: dialog.loading }
+        Label { Layout.fillWidth: true; text: dialog.queryError; color: "#c45656"; visible: text !== ""; wrapMode: Text.Wrap }
+        // 表头与数据行共用列宽；窄窗口可横向滚动。
+        Flickable {
+            id: copiesTable
+            Layout.fillWidth: true; Layout.fillHeight: true
+            clip: true; flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: Math.max(width, 540); contentHeight: height
+            readonly property int leftInset: 10
+            readonly property int rightInset: 18
+            readonly property int columnGap: 10
+            readonly property int stateWidth: 100
+            readonly property int actionWidth: 210
+            readonly property int codeWidth: Math.floor(contentWidth - leftInset - rightInset - 2 * columnGap - stateWidth - actionWidth)
+            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+            ColumnLayout {
+                width: copiesTable.contentWidth
+                height: Math.max(0, copiesTable.height - (copiesTable.contentWidth > copiesTable.width ? 14 : 0))
+                spacing: 4
+                Item {
+                    Layout.fillWidth: true; Layout.preferredHeight: 32
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: copiesTable.leftInset; anchors.rightMargin: copiesTable.rightInset
+                        spacing: copiesTable.columnGap
+                        Label { text: "馆藏编号"; font.bold: true; Layout.minimumWidth: copiesTable.codeWidth; Layout.preferredWidth: copiesTable.codeWidth; Layout.maximumWidth: copiesTable.codeWidth; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
+                        Label { text: "状态"; font.bold: true; Layout.minimumWidth: copiesTable.stateWidth; Layout.preferredWidth: copiesTable.stateWidth; Layout.maximumWidth: copiesTable.stateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                        Label { text: "操作"; font.bold: true; Layout.minimumWidth: copiesTable.actionWidth; Layout.preferredWidth: copiesTable.actionWidth; Layout.maximumWidth: copiesTable.actionWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
                     }
                 }
+                ListView {
+                    Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
+                    model: dialog.copies.slice((dialog.currentPage - 1) * 20, dialog.currentPage * 20)
+                    visible: !dialog.loading && dialog.queryError === ""
+                    delegate: Rectangle {
+                        id: row
+                        required property var modelData
+                        width: ListView.view.width; height: 58; radius: 6; color: "#f5f7fa"
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: copiesTable.leftInset; anchors.rightMargin: copiesTable.rightInset
+                            anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: copiesTable.columnGap
+                            Label { Layout.minimumWidth: copiesTable.codeWidth; Layout.preferredWidth: copiesTable.codeWidth; Layout.maximumWidth: copiesTable.codeWidth; text: row.modelData.barcode; horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; elide: Text.ElideRight }
+                            Label { Layout.minimumWidth: copiesTable.stateWidth; Layout.preferredWidth: copiesTable.stateWidth; Layout.maximumWidth: copiesTable.stateWidth; text: row.modelData.status === "available" ? "可借阅" : row.modelData.status === "borrowed" ? "已借出" : "已移除"; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; color: row.modelData.status === "available" ? "#27834b" : "#606266" }
+                            Item { Layout.minimumWidth: copiesTable.actionWidth; Layout.preferredWidth: copiesTable.actionWidth; Layout.maximumWidth: copiesTable.actionWidth; Layout.fillHeight: true
+                                RowLayout { anchors.centerIn: parent; spacing: 6
+                                    AdminButton { text: "修改编号"; enabled: !dialog.busy && row.modelData.status !== "retired"; onClicked: dialog.openEditor(row.modelData) }
+                                    AdminButton { text: "移除"; dangerAction: true; enabled: !dialog.busy && row.modelData.status === "available"; onClicked: dialog.removeCopy(row.modelData) }
+                                }
+                            }
+                        }
+                    }
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                }
             }
-            ScrollBar.vertical: ScrollBar {}
         }
+        Label { text: "暂无馆藏"; visible: !dialog.loading && dialog.queryError === "" && dialog.copies.length === 0 }
         RowLayout {
             enabled: !dialog.busy && dialog.queryError === ""
-            AdminButton { text: "上一页"; enabled: dialog.currentPage > 1; onClicked: dialog.loadCopies(dialog.currentPage - 1) }
-            Label { text: dialog.totalPages === 0 ? "0 / 0" : dialog.currentPage + " / " + dialog.totalPages }
-            AdminButton { text: "下一页"; enabled: dialog.currentPage < dialog.totalPages; onClicked: dialog.loadCopies(dialog.currentPage + 1) }
+            AdminButton { text: "上一页"; enabled: dialog.currentPage > 1; onClicked: dialog.currentPage-- }
+            Label { text: dialog.totalPages ? dialog.currentPage + " / " + dialog.totalPages : "0 / 0" }
+            AdminButton { text: "下一页"; enabled: dialog.currentPage < dialog.totalPages; onClicked: dialog.currentPage++ }
         }
     }
     footer: DialogButtonBox {
-        AdminButton { text: "关闭"; enabled: !dialog.saving; onClicked: dialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        alignment: Qt.AlignRight
+        padding: 12
+        background: Rectangle { color: "transparent" }
+        AdminButton { text: "关闭"; enabled: !dialog.busy; onClicked: dialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
     }
-
-    // 退藏前确认；借出状态不允许直接退藏
-    Dialog {
-        id: retireDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(430, parent.width - 30)
-        title: "确认退藏"
-        modal: true
+    AdminDialog {
+        id: editor
+        parent: Overlay.overlay; anchors.centerIn: parent; width: Math.min(470, parent.width - 30)
+        title: dialog.editing ? "修改馆藏编号" : "新增馆藏"
         closePolicy: Popup.NoAutoClose
         contentItem: ColumnLayout {
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "确认退藏副本 " + (dialog.selectedCopy.barcode ?? "") + "？历史记录仍保留。" }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: dialog.retireError; color: "#b3261e"; visible: text !== "" }
+            Label { Layout.fillWidth: true; text: dialog.editing ? "请输入新的馆藏编号，借阅历史不受影响。" : "为这本书添加一册实体图书。"; wrapMode: Text.Wrap }
+            AdminField { id: barcodeInput; Layout.fillWidth: true; maximumLength: 64; placeholderText: "请输入或扫描馆藏编号"; enabled: !dialog.saving }
+            Label { Layout.fillWidth: true; visible: dialog.formError !== ""; text: dialog.formError; color: "#c45656"; wrapMode: Text.Wrap }
         }
         footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
+            AdminButton { text: "取消"; enabled: !dialog.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: dialog.saving ? "保存中…" : "保存"; primaryAction: true; enabled: !dialog.busy && barcodeInput.text.trim() !== "" && (!dialog.editing || (dialog.targetCopy && barcodeInput.text.trim() !== dialog.targetCopy.barcode)); onClicked: dialog.submit(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        }
+    }
+    AdminDialog {
+        id: retireDialog
+        parent: Overlay.overlay; anchors.centerIn: parent; width: Math.min(460, parent.width - 30)
+        title: "移除馆藏"; closePolicy: Popup.NoAutoClose
+        contentItem: ColumnLayout {
+            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText; text: "确定移除馆藏“" + (dialog.targetCopy ? dialog.targetCopy.barcode : "") + "”？\n移除后该册图书不再提供借阅，历史记录仍会保留。" }
+            Label { Layout.fillWidth: true; text: dialog.formError; visible: text !== ""; color: "#c45656"; wrapMode: Text.Wrap }
+        }
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !dialog.saving; onClicked: retireDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton {
-                text: "确认退藏"
-                enabled: !dialog.saving && dialog.hasSelection && dialog.selectedCopy.status === "available"
-                onClicked: dialog.sendWrite("DELETE", "/api/v1/copies/" + dialog.selectedCopy.id, null)
-                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            }
+            AdminButton { text: dialog.saving ? "处理中…" : "确认移除"; dangerAction: true; enabled: !dialog.busy; onClicked: dialog.submitRemove(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 }

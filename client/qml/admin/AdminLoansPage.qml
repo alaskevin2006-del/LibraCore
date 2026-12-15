@@ -4,326 +4,295 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
+// 全馆借阅管理：按姓名或账号直接筛选借阅记录。
 Page {
     id: page
-
-    // 请求状态、分页和选择
-    property string queryId: ""
+    // 兼容旧版 AdminHome 的属性绑定，当前不再从读者管理跳转。
+    property string initialReaderId: ""
+    property string keyword: ""
+    property bool directoryReady: false
+    property var readerRows: []
+    property var loanRows: []
+    property string queryError: ""
+    property string directoryError: ""
+    property string feedback: ""
+    property bool success: false
+    property bool pendingSuccess: false
     property string writeId: ""
-    readonly property bool loading: queryId !== ""
+    property var targetLoan: null
+    property string formError: ""
+    property int currentPage: 1
+    property double nowTime: Date.now()
+    readonly property bool loading: loanQuery.loading
     readonly property bool saving: writeId !== ""
     readonly property bool busy: loading || saving
-    property var loanRows: []
-    property int selectedIndex: -1
-    property int currentPage: 1
-    property int requestedPage: 1
-    property int totalPages: 0
-    property int totalLoans: 0
-    property string readerFilter: ""
-    // 从读者管理进入时，预先填入读者 ID
-    property string initialReaderId: ""
-    property string statusFilter: ""
-    property string queryError: ""
-    property string feedback: ""
-    readonly property var selectedLoan: selectedIndex >= 0 && selectedIndex < loanRows.length
-                                        ? loanRows[selectedIndex] : null
+    readonly property bool ready: !loading && queryError === "" && loaded
+                                  && (keyword === "" || directoryReady)
+    property bool loaded: false
+    readonly property bool dueKnown: loanRows.every(r => r.status !== "active" || validDue(r))
+    // 同名读者可能有多位，保留全部匹配 ID。
+    readonly property var matchedReaderIds: new Set(readerRows.filter(function(r) {
+        return page.matchesReader(r, page.keyword)
+    }).map(r => directory.normalizeId(r.id)))
+    readonly property var knownReaderIds: new Set(readerRows.map(r => directory.normalizeId(r.id)))
+    readonly property bool missingReader: directoryReady && loanRows.some(r => !knownReaderIds.has(loanQuery.normalizeId(r.reader_id)))
+    readonly property var visibleRows: loanRows.filter(function(r) {
+        if (page.keyword !== "" && (!page.directoryReady || !page.matchedReaderIds.has(loanQuery.normalizeId(r.reader_id))))
+            return false
+        let index = statusBox.currentIndex
+        if (index === 1) return r.status === "active" && !page.isOverdue(r)
+        if (index === 2) return page.isOverdue(r)
+        if (index === 3) return r.status === "returned"
+        return true
+    })
+    readonly property int totalPages: Math.ceil(visibleRows.length / 20)
+    background: Rectangle { color: "white"; radius: 12 }
 
-    // 保留 BIGINT 字符串 ID，仅兼容可精确表示的数字
-    function normalizeId(value) {
-        if (typeof value === "string" && /^[1-9][0-9]*$/.test(value))
-            return value
-        if (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
-            return String(value)
-        return ""
+    function validDue(row) { return typeof row.due_at === "string" && row.due_at !== "" && !isNaN(new Date(row.due_at).getTime()) }
+    function isOverdue(row) { return row.status === "active" && validDue(row) && new Date(row.due_at).getTime() < nowTime }
+    function statusText(row) {
+        if (row.status === "returned") return "已归还"
+        if (!validDue(row)) return "借阅中（应还日期未知）"
+        return isOverdue(row) ? "已逾期" : "借阅中"
     }
-
-    function errorText(result) {
-        if (result.status === 401) return "请先使用真实管理员账号登录"
-        if (result.status === 403) return "当前账号没有管理员权限"
-        if (result.status === 404 || result.status === 405)
-            return "接口或资源待联调（HTTP " + result.status + "）"
-        if (result.code === "ALREADY_RETURNED") return "该记录已归还，请刷新列表"
-        if (result.body && result.body.detail) return String(result.body.detail)
-        return result.message || "请求失败"
+    function formatTime(value) { let d = new Date(value); return !value ? "—" : isNaN(d.getTime()) ? String(value) : Qt.formatDateTime(d, "yyyy-MM-dd HH:mm") }
+    function nameFor(row) {
+        let found = readerRows.find(r => directory.normalizeId(r.id) === loanQuery.normalizeId(row.reader_id))
+        return found ? found.display_name + "（" + found.username + "）" : (row.reader_name || "未提供姓名")
     }
-
-    function formatTime(value) {
-        if (!value) return "未提供"
-        let date = new Date(value)
-        if (isNaN(date.getTime())) return String(value)
-        return Qt.formatDateTime(date, "yyyy-MM-dd HH:mm")
-    }
-
-    function isOverdue(loan) {
-        if (loan.status !== "active" || !loan.dueAt) return false
-        let due = new Date(loan.dueAt)
-        return !isNaN(due.getTime()) && due.getTime() < Date.now()
-    }
-
-    function statusText(loan) {
-        if (loan.status === "returned") return "已归还"
-        if (loan.status === "active") {
-            if (isOverdue(loan)) return "已逾期"
-            return "借阅中"
-        }
-        return "状态未知"
-    }
-
-    // 查询和筛选借阅记录
-    function loadLoans(pageNumber) {
+    function loadLoans() {
         if (busy) return
-        requestedPage = pageNumber
-        selectedIndex = -1
-        loanRows = []
-        queryError = ""
-        let query = { page: pageNumber, page_size: 20 }
-        if (readerFilter !== "") query.reader_id = readerFilter
-        if (statusFilter !== "") query.status = statusFilter
-        queryId = ApiClient.request("GET", "/api/v1/loans", query, null, true)
+        loaded = false; queryError = ""; loanRows = []; nowTime = Date.now()
+        loanQuery.start("/api/v1/loans", {})
     }
-
-    function searchLoans() {
+    function refreshDirectory() {
+        if (directory.loading) return
+        directoryReady = false; directoryError = ""; readerRows = []
+        directory.start("/api/v1/readers", {})
+    }
+    // 使用已取得的完整读者名单，按姓名或账号模糊匹配。
+    function matchesReader(row, term) {
+        return row.display_name.toLowerCase().indexOf(term) >= 0
+                || row.username.toLowerCase().indexOf(term) >= 0
+    }
+    function searchReaders() {
         if (busy) return
-        let readerId = readerInput.text.trim()
-        if (readerId !== "" && normalizeId(readerId) === "") {
-            feedback = "读者 ID 必须是正整数"
-            return
-        }
-        readerFilter = readerId
-        statusFilter = ""
-        if (statusBox.currentIndex === 1) statusFilter = "active"
-        if (statusBox.currentIndex === 2) statusFilter = "returned"
-        feedback = ""
-        loadLoans(1)
+        keyword = readerInput.text.trim().toLowerCase()
+        currentPage = 1
+        if (keyword !== "" && !directoryReady && !directory.loading)
+            refreshDirectory()
     }
-
-    // 只展示服务器返回的数据
-    function showLoans(body) {
-        if (!body || !body.data || !body.meta || typeof body.data === "string"
-                || !Number.isInteger(body.data.length) || body.data.length < 0) {
-            queryError = "借阅列表响应格式不一致，待联调"
-            return
+    function finishRefresh(ok) {
+        if (pendingSuccess) { success = ok; feedback = ok ? "归还成功" : "归还已确认，但列表更新失败，请刷新"; pendingSuccess = false }
+    }
+    AdminPagedQuery {
+        id: directory
+        onCompleted: function(rows) {
+            if (!rows.every(r => typeof r.display_name === "string" && typeof r.username === "string")) { page.directoryError = "读者资料不完整，无法按姓名查询"; return }
+            page.readerRows = rows
+            page.directoryReady = true
+            page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages))
         }
-        let meta = body.meta
-        if (!Number.isInteger(meta.page) || meta.page < 1
-                || !Number.isInteger(meta.total_pages) || meta.total_pages < 0
-                || !Number.isInteger(meta.total) || meta.total < 0) {
-            queryError = "借阅分页数据格式不正确，待联调"
-            return
-        }
-        let rows = []
-        for (let i = 0; i < body.data.length; i++) {
-            let loan = body.data[i]
-            if (!loan || typeof loan !== "object") {
-                queryError = "借阅记录格式不正确，待联调"
-                return
+        onFailed: function(message) { page.directoryError = message; page.readerRows = []; page.directoryReady = false }
+    }
+    AdminPagedQuery {
+        id: loanQuery
+        onCompleted: function(rows) {
+            for (let r of rows) {
+                let rid = loanQuery.normalizeId(r.reader_id)
+                if (!rid || ["active","returned"].indexOf(r.status) < 0) {
+                    page.queryError = "借阅记录与查询条件不一致"; page.finishRefresh(false); return
+                }
             }
-            rows.push({
-                loanId: normalizeId(loan.id),
-                copyId: normalizeId(loan.copy_id),
-                readerId: normalizeId(loan.reader_id),
-                title: String(loan.title ?? ""),
-                readerName: String(loan.reader_name ?? ""),
-                status: String(loan.status ?? ""),
-                borrowedAt: String(loan.borrowed_at ?? ""),
-                dueAt: String(loan.due_at ?? ""),
-                returnedAt: String(loan.returned_at ?? "")
-            })
+            page.loanRows = rows; page.loaded = true; page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages))
+            if (page.pendingSuccess && !rows.some(r => loanQuery.normalizeId(r.id) === loanQuery.normalizeId(page.targetLoan.id) && r.status === "returned")) { page.pendingSuccess = false; page.success = false; page.feedback = "服务器已确认归还，但最新列表未显示对应归还记录，请核对" }
+            page.finishRefresh(true)
         }
-        loanRows = rows
-        currentPage = meta.page
-        totalPages = meta.total_pages
-        totalLoans = meta.total
-        if (rows.length > 0) console.log("[借阅字段]", Object.keys(body.data[0]).join(", "))
-        console.log("[借阅列表] 当前页", rows.length, "条")
+        onFailed: function(message) { page.queryError = message; page.finishRefresh(false) }
     }
-
-    // 只允许归还有有效 ID 的未归还记录
-    function canReturn() {
-        if (!selectedLoan) return false
-        return !busy && queryError === "" && selectedLoan.loanId !== ""
-                && selectedLoan.status === "active"
-    }
-
+    function openReturn(row) { if (busy || !ready || row.status !== "active") return; targetLoan = row; formError = ""; returnDialog.open() }
     function returnLoan() {
-        if (!canReturn()) return
-        feedback = ""
-        let path = "/api/v1/loans/" + selectedLoan.loanId + "/return"
-        writeId = ApiClient.request("POST", path, {}, null, true)
+        if (busy || !targetLoan || targetLoan.status !== "active") return
+        let id = loanQuery.normalizeId(targetLoan.id)
+        if (!id) return
+        formError = ""; writeId = ApiClient.request("POST", "/api/v1/loans/" + id + "/return", {}, null, true)
     }
-
-    // 按请求编号处理响应，避免混入其他页面请求
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
-            if (page.queryId !== "" && id === page.queryId) {
-                page.queryId = ""
-                if (!result.ok || result.status !== 200) {
-                    page.queryError = page.errorText(result)
-                    console.warn("[借阅查询] HTTP", result.status, result.code)
-                    return
-                }
-                page.showLoans(result.body)
-                return
-            }
             if (page.writeId === "" || id !== page.writeId) return
             page.writeId = ""
-            if (!result.ok || result.status !== 200) {
-                page.feedback = page.errorText(result)
-                console.warn("[办理归还] HTTP", result.status, result.code)
-                if (result.errorKind === "network" || result.errorKind === "json"
-                        || result.status === 409 || result.status >= 500) {
-                    page.feedback += "；请核对最新借阅状态"
-                    page.loadLoans(page.currentPage)
-                }
-                return
+            let row = result.body ? result.body.data : null
+            if (result.ok && result.status === 200 && row && loanQuery.normalizeId(row.id) === loanQuery.normalizeId(page.targetLoan.id) && row.status === "returned" && row.returned_at) {
+                returnDialog.close(); page.pendingSuccess = true; page.loadLoans(); return
             }
-            let loan = result.body ? result.body.data : null
-            if (!loan || !page.selectedLoan
-                    || page.normalizeId(loan.id) !== page.selectedLoan.loanId
-                    || loan.status !== "returned" || !loan.returned_at) {
-                page.feedback = "归还响应未能确认结果，请核对记录"
-                page.loadLoans(page.currentPage)
-                return
+            if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || result.status === 409 || (result.status >= 200 && result.status < 300)) {
+                returnDialog.close(); page.success = false; page.feedback = "归还结果需要核对，请查看最新借阅状态"; page.loadLoans(); return
             }
-            page.feedback = "归还成功，正在刷新借阅记录"
-            page.loadLoans(1)
+            page.formError = loanQuery.errorText(result)
         }
     }
-
-    Component.onCompleted: {
-        readerInput.text = initialReaderId
-        readerFilter = initialReaderId
-        loadLoans(1)
-    }
-
-    // 页面布局
+    Timer { interval: 60000; repeat: true; running: true; onTriggered: { page.nowTime = Date.now(); page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages)) } }
+    Component.onCompleted: { loadLoans(); refreshDirectory() }
     ColumnLayout {
-        anchors.fill: parent
-        anchors.margins: 20
-        spacing: 10
-        Label { text: "借阅管理"; font.pixelSize: 24; font.bold: true }
-        Label { text: "查询借阅记录并办理图书归还" }
-        RowLayout {
-            Layout.fillWidth: true
-            enabled: !page.busy
-            AdminField {
-                id: readerInput
-                Layout.fillWidth: true
-                placeholderText: "读者 ID（可留空）"
-                maximumLength: 20
-                onAccepted: page.searchLoans()
-            }
-            ComboBox { id: statusBox; model: ["全部状态", "借阅中", "已归还"] }
-            AdminButton { primaryAction: true; text: "查询"; onClicked: page.searchLoans() }
-            AdminButton {
-                text: "重置"
-                onClicked: {
-                    readerInput.clear()
-                    statusBox.currentIndex = 0
-                    page.searchLoans()
-                }
-            }
-        }
-        RowLayout {
-            AdminButton { primaryAction: true; text: "办理归还"; enabled: page.canReturn(); onClicked: returnDialog.open() }
-            AdminButton {
-                text: "刷新"
-                enabled: !page.busy
-                onClicked: { page.feedback = ""; page.loadLoans(page.requestedPage) }
-            }
-        }
+        anchors.fill: parent; anchors.margins: 20; spacing: 10
+        // 固定标题与搜索区高度，避免查询状态变化时控件上下移动。
         Label {
-            text: page.selectedLoan ? "已选借阅记录：" + (page.selectedLoan.loanId || "缺少有效 ID")
-                                    : "请选择需要管理的借阅记录"
-        }
-        BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
-        Label { Layout.fillWidth: true; text: page.feedback; visible: text !== ""; wrapMode: Text.Wrap }
-        Label { Layout.fillWidth: true; text: page.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        AdminButton { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadLoans(page.requestedPage) }
-        Label { text: "暂无匹配的借阅记录"; visible: !page.busy && page.queryError === "" && page.loanRows.length === 0 }
-
-        // 借阅记录列表
-        ListView {
+            text: "借阅管理"; font.pixelSize: 24; font.bold: true
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            spacing: 6
-            model: page.loanRows
-            delegate: Rectangle {
-                id: loanRow
-                required property int index
-                required property var modelData
-                width: ListView.view.width
-                height: Math.max(136, rowContent.implicitHeight + 20)
-                radius: 6
-                color: page.selectedIndex === loanRow.index ? "#e8f3ff" : "#f5f7fa"
-                border.color: page.selectedIndex === loanRow.index ? "#409eff" : "#ebeef5"
-                ColumnLayout {
-                    id: rowContent
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    spacing: 4
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Label {
-                            Layout.fillWidth: true
-                            color: "#303133"
-                            font.bold: true
-                            elide: Text.ElideRight
-                            text: loanRow.modelData.title || "馆藏副本 ID：" + (loanRow.modelData.copyId || "未提供")
-                        }
-                        Label {
-                            text: page.statusText(loanRow.modelData)
-                            color: page.isOverdue(loanRow.modelData) ? "#b3261e" : "#2e6b57"
-                        }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        color: "#303133"
-                        elide: Text.ElideRight
-                        text: "读者：" + (loanRow.modelData.readerName || loanRow.modelData.readerId || "未提供")
-                              + "    记录 ID：" + (loanRow.modelData.loanId || "未提供")
-                    }
-                    Label { color: "#303133"; text: "借阅时间：" + page.formatTime(loanRow.modelData.borrowedAt) }
-                    Label { color: "#303133"; text: "应还时间：" + page.formatTime(loanRow.modelData.dueAt) }
-                    Label {
-                        color: "#303133"
-                        text: "实际归还：" + (loanRow.modelData.returnedAt ? page.formatTime(loanRow.modelData.returnedAt)
-                                              : loanRow.modelData.status === "active" ? "未归还" : "未提供")
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: !page.busy
-                    onClicked: { page.selectedIndex = loanRow.index; page.feedback = "" }
-                }
+            Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
+            verticalAlignment: Text.AlignVCenter
+        }
+        RowLayout {
+            Layout.fillWidth: true; enabled: !page.busy
+            Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
+            spacing: 8
+            AdminField {
+                id: readerInput; Layout.fillWidth: true; Layout.fillHeight: true
+                placeholderText: "搜索读者姓名或账号"; maximumLength: 100
+                onAccepted: page.searchReaders()
             }
-            ScrollBar.vertical: ScrollBar {}
+            ComboBox {
+                id: statusBox; model: ["全部状态", "借阅中", "已逾期", "已归还"]
+                Layout.preferredWidth: 140; Layout.fillHeight: true
+                onActivated: page.currentPage = 1
+            }
+            AdminButton { text: "搜索"; primaryAction: true; Layout.fillHeight: true; onClicked: page.searchReaders() }
         }
         RowLayout {
             Layout.fillWidth: true
-            enabled: !page.busy && page.queryError === ""
-            AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.loadLoans(page.currentPage - 1) }
-            Label { text: page.queryError !== "" ? "未取得页码" : page.totalPages === 0 ? "0 / 0" : page.currentPage + " / " + page.totalPages }
-            AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.loadLoans(page.currentPage + 1) }
-            Label { Layout.fillWidth: true; text: page.queryError !== "" ? "未取得记录总数" : "共 " + page.totalLoans + " 条记录" }
+            Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
+            spacing: 8
+            AdminButton { text: "刷新"; Layout.fillHeight: true; enabled: !page.busy; onClicked: { page.loadLoans(); page.refreshDirectory() } }
+            Item { Layout.fillWidth: true }
+        }
+        // 固定表格区域：加载、错误、空结果只改变区域内的文字，不改变布局。
+        Item {
+            Layout.fillWidth: true; Layout.fillHeight: true
+            Layout.minimumHeight: 0
+            clip: true
+            // 表头与数据行共用列宽；窄窗口可横向滚动。
+            Flickable {
+                id: loansTable
+                anchors.fill: parent
+                clip: true; flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: Math.max(width, 1050); contentHeight: height
+                readonly property int leftInset: 10
+                readonly property int rightInset: 18
+                readonly property int columnGap: 10
+                readonly property int dateWidth: 130
+                readonly property int stateWidth: 115
+                readonly property int actionWidth: 112
+                readonly property int freeWidth: Math.floor(contentWidth - leftInset - rightInset - 6 * columnGap - 3 * dateWidth - stateWidth - actionWidth)
+                readonly property int bookWidth: Math.floor(freeWidth * 0.55)
+                readonly property int readerWidth: freeWidth - bookWidth
+                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                ColumnLayout {
+                    width: loansTable.contentWidth
+                    height: Math.max(0, loansTable.height - (loansTable.contentWidth > loansTable.width ? 14 : 0))
+                    spacing: 4
+                    Item {
+                        Layout.fillWidth: true; Layout.preferredHeight: 32
+                        RowLayout {
+                            anchors.fill: parent; anchors.leftMargin: loansTable.leftInset; anchors.rightMargin: loansTable.rightInset
+                            spacing: loansTable.columnGap
+                            Label { text: "图书名称"; font.bold: true; Layout.minimumWidth: loansTable.bookWidth; Layout.preferredWidth: loansTable.bookWidth; Layout.maximumWidth: loansTable.bookWidth; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
+                            Label { text: "读者"; font.bold: true; Layout.minimumWidth: loansTable.readerWidth; Layout.preferredWidth: loansTable.readerWidth; Layout.maximumWidth: loansTable.readerWidth; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
+                            Label { text: "借阅时间"; font.bold: true; Layout.minimumWidth: loansTable.dateWidth; Layout.preferredWidth: loansTable.dateWidth; Layout.maximumWidth: loansTable.dateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                            Label { text: "应还时间"; font.bold: true; Layout.minimumWidth: loansTable.dateWidth; Layout.preferredWidth: loansTable.dateWidth; Layout.maximumWidth: loansTable.dateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                            Label { text: "归还时间"; font.bold: true; Layout.minimumWidth: loansTable.dateWidth; Layout.preferredWidth: loansTable.dateWidth; Layout.maximumWidth: loansTable.dateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                            Label { text: "状态"; font.bold: true; Layout.minimumWidth: loansTable.stateWidth; Layout.preferredWidth: loansTable.stateWidth; Layout.maximumWidth: loansTable.stateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                            Label { text: "操作"; font.bold: true; Layout.minimumWidth: loansTable.actionWidth; Layout.preferredWidth: loansTable.actionWidth; Layout.maximumWidth: loansTable.actionWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                        }
+                    }
+                    ListView {
+                        Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
+                        // 列表视口始终保留，只在数据就绪后显示记录。
+                        model: page.ready ? page.visibleRows.slice((page.currentPage - 1) * 20, page.currentPage * 20) : []
+                        delegate: Rectangle {
+                            id: row
+                            required property var modelData
+                            width: ListView.view.width; height: 76; radius: 6; color: "#f5f7fa"
+                            RowLayout {
+                                anchors.fill: parent; anchors.leftMargin: loansTable.leftInset; anchors.rightMargin: loansTable.rightInset
+                                anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: loansTable.columnGap
+                                Label { Layout.minimumWidth: loansTable.bookWidth; Layout.preferredWidth: loansTable.bookWidth; Layout.maximumWidth: loansTable.bookWidth; text: row.modelData.title || "未提供书名"; horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; elide: Text.ElideRight; font.bold: true; wrapMode: Text.Wrap; maximumLineCount: 3 }
+                                Label { Layout.minimumWidth: loansTable.readerWidth; Layout.preferredWidth: loansTable.readerWidth; Layout.maximumWidth: loansTable.readerWidth; text: page.nameFor(row.modelData); horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; elide: Text.ElideRight; wrapMode: Text.Wrap; maximumLineCount: 3 }
+                                Label { Layout.minimumWidth: loansTable.dateWidth; Layout.preferredWidth: loansTable.dateWidth; Layout.maximumWidth: loansTable.dateWidth; text: page.formatTime(row.modelData.borrowed_at); horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
+                                Label { Layout.minimumWidth: loansTable.dateWidth; Layout.preferredWidth: loansTable.dateWidth; Layout.maximumWidth: loansTable.dateWidth; text: page.formatTime(row.modelData.due_at); horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
+                                Label { Layout.minimumWidth: loansTable.dateWidth; Layout.preferredWidth: loansTable.dateWidth; Layout.maximumWidth: loansTable.dateWidth; text: row.modelData.status === "active" ? "未归还" : page.formatTime(row.modelData.returned_at); horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
+                                Label { Layout.minimumWidth: loansTable.stateWidth; Layout.preferredWidth: loansTable.stateWidth; Layout.maximumWidth: loansTable.stateWidth; text: page.statusText(row.modelData); horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; color: page.isOverdue(row.modelData) ? "#c45656" : "#27834b"; font.pixelSize: 12; wrapMode: Text.Wrap; maximumLineCount: 3 }
+                                Item { Layout.minimumWidth: loansTable.actionWidth; Layout.preferredWidth: loansTable.actionWidth; Layout.maximumWidth: loansTable.actionWidth; Layout.fillHeight: true
+                                    AdminButton { anchors.centerIn: parent; text: "办理归还"; visible: row.modelData.status === "active"; enabled: !page.busy; primaryAction: true; onClicked: page.openReturn(row.modelData) }
+                                    Label { anchors.centerIn: parent; text: "—"; color: "#909399"; visible: row.modelData.status === "returned" }
+                                }
+                            }
+                        }
+                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    }
+                }
+            }
+            Label {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: 16
+                width: Math.max(0, parent.width - 48)
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                visible: !(page.ready) || text !== ""
+                text: page.loading ? "正在加载借阅记录…" : page.queryError !== "" ? page.queryError : page.keyword !== "" && !page.directoryReady ? (directory.loading ? "正在加载读者名单…" : "读者搜索暂不可用：" + page.directoryError) : page.ready && page.visibleRows.length === 0 ? "暂无符合条件的借阅记录" : ""
+                color: !page.loading && (page.queryError !== "" || (page.keyword !== "" && !page.directoryReady && page.directoryError !== "")) ? "#c45656" : "#909399"
+            }
+        }
+        // 分页和反馈共用固定底栏；提示出现或消失不挤动表头及列表。
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.minimumHeight: 64; Layout.preferredHeight: 64; Layout.maximumHeight: 64
+            spacing: 12
+            RowLayout {
+                enabled: page.ready && !page.busy
+                AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.currentPage-- }
+                Label { text: !page.ready ? "—" : page.totalPages ? page.currentPage + " / " + page.totalPages : "0 / 0" }
+                AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.currentPage++ }
+                Label { text: page.ready ? "共 " + page.visibleRows.length + " 条记录" : "" }
+            }
+            ScrollView {
+                id: statusScroll
+                Layout.fillWidth: true; Layout.fillHeight: true
+                Layout.minimumWidth: 0
+                clip: true
+                contentWidth: availableWidth
+                contentHeight: statusContent.implicitHeight
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AsNeeded
+                ColumnLayout {
+                    id: statusContent
+                    width: Math.max(0, statusScroll.availableWidth)
+                    spacing: 4
+                    AdminNotice { Layout.fillWidth: true; message: page.feedback; success: page.success; onDismissed: page.feedback = "" }
+                    Label { Layout.fillWidth: true; visible: page.directoryError !== "" && page.keyword === ""; text: "读者搜索暂不可用：" + page.directoryError; color: "#c45656"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
+                    Label { Layout.fillWidth: true; visible: directory.loading && page.keyword === ""; text: "正在加载读者名单…"; color: "#909399"; wrapMode: Text.Wrap }
+                    Label { Layout.fillWidth: true; visible: page.ready && page.keyword !== "" && page.missingReader; text: "部分借阅记录缺少对应读者资料，搜索结果可能不完整。"; color: "#c45656"; wrapMode: Text.Wrap }
+                    Label { Layout.fillWidth: true; visible: page.ready && !page.dueKnown; text: "部分记录缺少有效应还日期，逾期统计可能不完整。"; color: "#c45656"; wrapMode: Text.Wrap }
+                }
+            }
         }
     }
-
-    // 归还前二次确认
-    Dialog {
+    AdminDialog {
         id: returnDialog
-        parent: Overlay.overlay
-        anchors.centerIn: parent
-        width: Math.min(450, parent.width - 30)
-        title: "确认归还"
-        modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        contentItem: Label {
-            wrapMode: Text.Wrap
-            text: page.selectedLoan ? "确认办理该借阅记录的归还？\n\n借阅记录 ID：" + page.selectedLoan.loanId : "未选择借阅记录"
+        parent: Overlay.overlay; anchors.centerIn: parent; width: Math.min(460, parent.width - 30); title: "确认归还"; closePolicy: Popup.NoAutoClose
+        contentItem: ColumnLayout {
+            Label { Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; text: page.targetLoan ? "确认办理《" + (page.targetLoan.title || "该图书") + "》的归还？\n读者：" + page.nameFor(page.targetLoan) : "" }
+            Label { Layout.fillWidth: true; visible: page.formError !== ""; text: page.formError; color: "#c45656"; wrapMode: Text.Wrap }
         }
-        onAccepted: page.returnLoan()
+        footer: DialogButtonBox {
+            alignment: Qt.AlignRight
+            padding: 12
+            background: Rectangle { color: "transparent" }
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: returnDialog.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: page.saving ? "归还中…" : "确认归还"; primaryAction: true; enabled: !page.busy; onClicked: page.returnLoan(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+        }
     }
 }

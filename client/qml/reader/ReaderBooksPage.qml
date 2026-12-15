@@ -22,7 +22,11 @@ Page {
         anchors.margins: 20
         spacing: 20
 
+<<<<<<< HEAD
         // 分类可滚动，避免分类较多时挤出搜索区域。
+=======
+        // 侧栏只随内容变高，不再拉成长条；具体分类等接口确认后再添加。
+>>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
         Rectangle {
             Layout.preferredWidth: 220
             Layout.preferredHeight: sidebarContent.implicitHeight + 40
@@ -53,6 +57,7 @@ Page {
                     implicitHeight: 1
                     color: "#f0f1f4"
                 }
+<<<<<<< HEAD
                 ScrollView {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260)
@@ -99,6 +104,37 @@ Page {
                     visible: categoryApi.error !== ""
                     text: "重试分类"
                     onClicked: { readerBooksPage.categories = []; categoryApi.search("", 1, 100) }
+=======
+                Button {
+                    id: allButton
+                    text: "全部"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 36
+                    // contentItem 控制文字，background 控制圆角和底色。
+                    contentItem: Text {
+                        text: allButton.text
+                        color: "white"
+                        font.pixelSize: 12
+                        verticalAlignment: Text.AlignVCenter
+                        leftPadding: 12
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: allButton.hovered ? "#35465c" : "#293749"
+                        border.color: "#233044"
+                    }
+                    onClicked: {
+                        searchInput.text = ""
+                        readerBooksPage.searchBooks("")
+                    }
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: "更多分类暂未接入"
+                    font.pixelSize: 11
+                    color: "#a0a7b3"
+                    wrapMode: Text.Wrap
+>>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
                 }
                 TextField {
                     id: searchInput
@@ -154,7 +190,10 @@ Page {
                         border.color: "#e4e8ef"
                     }
                     onClicked: {
+<<<<<<< HEAD
                         readerBooksPage.activeCategory = ""
+=======
+>>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
                         searchInput.text = ""
                         readerBooksPage.searchBooks("")
                     }
@@ -279,6 +318,10 @@ Page {
     function searchBooks(keyword, page = 1) {
         activeKeyword = keyword
         visibleBooks.clear()
+<<<<<<< HEAD
         booksApi.search(keyword, page, 20, activeCategory)
+=======
+        booksApi.search(keyword, page, 20)
+>>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
     }
 }
