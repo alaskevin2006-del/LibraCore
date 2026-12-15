@@ -1,98 +1,92 @@
-
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../components"
 
-// Page 表示一个页面
-// 这个页面由 Main.qml 负责加载
+// 导航与页面容器，继续复用已扩展的 ReaderNavigation
 Page {
     id: adminHome
+    // 通知主窗口退出登录
+    signal logoutRequested()
+    property string currentSection: "home"
+    readonly property var activePage: pageLoader.item
+    readonly property bool childSaving: activePage ? Boolean(activePage.saving) : false
+    background: Rectangle { color: "#f5f6f8" }
+    palette.window: "#f5f6f8"
+    palette.windowText: "#303133"
+    palette.base: "white"
+    palette.text: "#303133"
+    palette.button: "#f5f7fa"
+    palette.buttonText: "#303133"
+    palette.highlight: "#409eff"
+    palette.highlightedText: "white"
 
-    // 给当前页面声明一个布尔属性，表示是否正在显示图书管理页面
-    // false：管理员首页
-    // true：图书管理页面
-    property bool showingBooks: false
-
-    // ColumnLayout：将内部控件从上到下排列
+    function openPage(section) {
+        if (childSaving || section === currentSection) return
+        currentSection = section
+    }
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 15
-        spacing: 10
-
-        // 顶部横向布局
-        RowLayout {
+        spacing: 0
+        ReaderNavigation {
             Layout.fillWidth: true
-
-            // 返回按钮
-            Button {
-                text: "← 返回管理员首页"
-
-                // 只有打开图书管理页面时才显示
-                visible: adminHome.showingBooks
-
-                onClicked: {
-                    // 修改变量，让页面切回管理员首页
-                    adminHome.showingBooks = false
+            currentPage: adminHome.currentSection
+            displayName: "管理员"
+            showAccountMenu: true
+            enabled: !adminHome.childSaving
+            navigationItems: [
+                { key: "home", label: "管理首页" },
+                { key: "books", label: "图书管理" },
+                { key: "readers", label: "读者管理" },
+                { key: "loans", label: "借阅管理" }
+            ]
+            onPageRequested: function(section) { adminHome.openPage(section) }
+            // 处理退出登录请求
+            onAccountRequested: function(action) {
+                if (action === "logout" && !adminHome.childSaving) {
+                    adminHome.logoutRequested()
                 }
             }
         }
-
-        // Loader：根据需要加载不同的页面组件
+        Button {
+            text: "退出登录"
+            enabled: !adminHome.childSaving
+            onClicked: adminHome.logoutRequested()
+        }
         Loader {
             id: pageLoader
-
-            // 占据顶部导航栏以外的剩余空间
             Layout.fillWidth: true
             Layout.fillHeight: true
-
-            // 根据 showingBooks 的值决定显示哪个组件
-            // showingBooks == true：加载图书管理组件。
-            // showingBooks == false：加载管理员首页组件。
-            sourceComponent: adminHome.showingBooks
-                             ? booksComponent : homeComponent
+            Layout.margins: 20
+            sourceComponent: {
+                if (adminHome.currentSection === "books") return booksComponent
+                if (adminHome.currentSection === "readers") return readersComponent
+                if (adminHome.currentSection === "loans") return loansComponent
+                return homeComponent
+            }
         }
     }
-
     Component {
         id: homeComponent
-
-        ColumnLayout {
-            spacing: 20
-
-            Item {
-                Layout.fillHeight: true
-            }
-
-            Label {
-                text: "欢迎进入管理员端"
-                font.pixelSize: 28
-                Layout.alignment: Qt.AlignHCenter
-            }
-
-            Button {
-                text: "图书管理"
-                Layout.alignment: Qt.AlignHCenter
-
-                onClicked: adminHome.showingBooks = true
-            }
-
-            Item {
-                Layout.fillHeight: true
-            }
+        AdminIndexPage {
+            onSectionRequested: function(section) { adminHome.openPage(section) }
         }
     }
-
-    // =================================================
-    // 图书管理页面
-    // =================================================
-
     Component {
-        // Component 可以理解为提前定义好的一个界面模板
-        // 告诉 Qt：需要图书管理页面时，可以创建这个组件
         id: booksComponent
-
-        // 这里调用你自己创建的 QML 组件
-        AdminBooksPage {
+        AdminBooksPage { background: Rectangle { color: "white"; radius: 12 } }
+    }
+    Component {
+        id: readersComponent
+        AdminReadersPage {
+            background: Rectangle { color: "white"; radius: 12 }
+        }
+    }
+    Component {
+        id: loansComponent
+        AdminLoansPage {
+            background: Rectangle { color: "white"; radius: 12 }
         }
     }
 }

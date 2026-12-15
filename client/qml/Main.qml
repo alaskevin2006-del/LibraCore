@@ -1,95 +1,76 @@
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Layouts
-
-// 导入我们自己创建的两个页面目录
+import LibraCore.Network 1.0
 import "reader"
 import "admin"
+import "auth"
 
 ApplicationWindow {
     id: window
-
-    width: 900
-    height: 600
-    minimumWidth: 600
-    minimumHeight: 400
-
-    visible: true
+    width: 1000
+    height: 700
+    minimumWidth: 900
+    minimumHeight: 500
+    visibility: Window.Maximized
     title: "LibraCore 图书馆管理系统"
+    // 会话只保存在本次运行中，不保存密码。
+    property var currentUser: null
+    property string previewRole: ""
+    property double expiresAt: 0
 
-    // 整个主窗口采用垂直布局
-    ColumnLayout {
+    function logout() {
+        if (currentUser !== null)
+            ApiClient.request("POST", "/api/v1/auth/logout", {}, null, true)
+        ApiClient.clearAccessToken()
+        previewRole = ""
+        currentUser = null
+        expiresAt = 0
+    }
+    Timer {
+        interval: 1000
+        repeat: true
+        running: window.currentUser !== null
+        onTriggered: {
+            if (Date.now() >= window.expiresAt) window.logout()
+        }
+    }
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            if (result.status === 401 && window.currentUser !== null) window.logout()
+        }
+    }
+    Loader {
         anchors.fill: parent
-        spacing: 0
-
-        // 顶部导航栏
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 60
-
-            color: "#2c3e50"
-
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 20
-                anchors.rightMargin: 20
-                spacing: 15
-
-                // 系统名称
-                Label {
-                    text: "LibraCore"
-                    font.pixelSize: 24
-                    font.bold: true
-                    color: "white"
-
-                    Layout.fillWidth: true
-                }
-
-                // 读者端按钮
-                Button {
-                    text: "读者端"
-
-                    onClicked: {
-                        stackView.replace(readerPage)
-                    }
-                }
-
-                // 管理员端按钮
-                Button {
-                    text: "管理员端"
-
-                    onClicked: {
-                        stackView.replace(adminPage)
-                    }
-                }
+        sourceComponent: window.previewRole !== ""
+            ? (window.previewRole === "admin" ? adminPage : readerPage)
+            : !window.currentUser ? loginPage
+            : window.currentUser.role === "admin" ? adminPage : readerPage
+    }
+    Component {
+        id: loginPage
+        LoginPage {
+            onPreviewRequested: function(role) {
+                ApiClient.clearAccessToken()
+                window.previewRole = role
+            }
+            onLoginSucceeded: function(user, expiresIn) {
+                window.expiresAt = Date.now() + expiresIn * 1000
+                window.currentUser = user
             }
         }
-
-        // 页面显示区域
-        StackView {
-            id: stackView
-
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-
-            // 程序启动时默认显示读者端
-            initialItem: readerPage
-        }
     }
-
-    // 读者端页面组件
     Component {
         id: readerPage
-
         ReaderHome {
+            currentUser: window.currentUser || ({ id: "demo-reader", username: "demo_reader", display_name: "演示读者", role: "reader" })
+            previewMode: window.previewRole === "reader"
+            displayName: window.currentUser ? window.currentUser.display_name : "开发预览"
+            onLogoutRequested: window.logout()
         }
     }
-
-    // 管理员端页面组件
     Component {
         id: adminPage
-
-        AdminHome {
-        }
+        AdminHome { onLogoutRequested: window.logout() }
     }
 }

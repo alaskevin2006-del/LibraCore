@@ -1,0 +1,1987 @@
+openapi: 3.0.3
+info:
+  title: LibraCore Library Management API
+  version: 1.0.0
+  description: LibraCore 完整后端实现契约。C++17 / Drogon / MySQL 8。ID 为十进制字符串，日期时间统一 UTC。实现及验证边界见
+    server/backend/README.md。
+servers:
+- url: http://localhost:8080
+  description: 本地开发服务；部署时配置实际 HTTPS 地址
+tags:
+- name: health
+  description: 健康检查
+- name: auth
+  description: 认证
+- name: books
+  description: 书目
+- name: copies
+  description: 具体馆藏副本
+- name: readers
+  description: 读者管理
+- name: loans
+  description: 借阅与归还
+security:
+- BearerAuth: []
+paths:
+  /health:
+    get:
+      tags:
+      - health
+      summary: 服务存活检查（不代表数据库一定可用）
+      description: 进程存活检查；数据库和模式版本就绪检查使用 GET /ready。
+      operationId: getHealth
+      security: []
+      responses:
+        '200':
+          description: 后端进程存活
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ok
+                required:
+                - status
+              example:
+                status: ok
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/Internal'
+      x-required-roles: []
+  /api/v1/auth/login:
+    post:
+      tags:
+      - auth
+      summary: 用户登录
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                data:
+                  access_token: DEMO_TOKEN
+                  token_type: Bearer
+                  expires_in: 3600
+                  user:
+                    id: '42'
+                    username: reader001
+                    role: reader
+                    display_name: 演示读者
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+        '429':
+          description: '登录请求过多，Retry-After: 60'
+      x-required-roles: []
+  /api/v1/me:
+    get:
+      tags:
+      - auth
+      summary: 获取当前登录用户
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+      x-required-roles:
+      - reader
+      - admin
+  /api/v1/books:
+    get:
+      tags:
+      - books
+      summary: 搜索和分页查询书目
+      description: '公开接口（无需认证）。默认只返回 `status=active` 的书目，已归档书目不出现在普通查询结果中。
+
+        返回值直接支撑 Qt 读者端图书列表：`data[]` 的 `title`/`author` 用于主信息，`available_copies` 用于判断"可借"，`status`
+        用于异常态展示。
+
+        `q` 对书名、作者、ISBN 做模糊匹配，空白字符串按未传处理。'
+      operationId: listBooks
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Query'
+      - $ref: '#/components/parameters/Category'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookListResponse'
+              example:
+                data:
+                - id: '1001'
+                  isbn: '9787302000000'
+                  title: 软件工程导论
+                  author: 示例作者
+                  publisher: 示例出版社
+                  category: 计算机
+                  published_on: '2022-05-01'
+                  description: 示例图书简介
+                  status: active
+                  total_copies: 3
+                  available_copies: 2
+                  created_at: '2026-10-27T06:00:00Z'
+                - id: '1002'
+                  isbn: null
+                  title: 馆藏无 ISBN 的旧书
+                  author: 佚名
+                  publisher: null
+                  category: null
+                  published_on: null
+                  description: null
+                  status: active
+                  total_copies: 1
+                  available_copies: 0
+                  created_at: '2026-10-20T02:30:00Z'
+                meta:
+                  page: 1
+                  page_size: 20
+                  total: 2
+                  total_pages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles: []
+    post:
+      tags:
+      - books
+      summary: 新增书目（管理员）
+      operationId: createBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookCreate'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResponse'
+          headers:
+            Location:
+              description: 新建资源的路径
+              schema:
+                type: string
+              example: /api/v1/books/1001
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - admin
+  /api/v1/books/{book_id}:
+    get:
+      tags:
+      - books
+      summary: 书目详情
+      description: 公开；允许查询归档书目以支持历史记录。
+      operationId: getBook
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/BookId'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles: []
+    patch:
+      tags:
+      - books
+      summary: 修改书目（管理员）
+      operationId: updateBook
+      parameters:
+      - $ref: '#/components/parameters/BookId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookPatch'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - admin
+    delete:
+      tags:
+      - books
+      summary: 归档书目（管理员；存在借出副本时拒绝）
+      operationId: deleteBook
+      description: 软归档书目、将所有 available 副本统一退藏；若该书仍有 borrowed 副本则 409。保留书目和副本历史关联，归档后不再向普通书目查询返回该项。
+      parameters:
+      - $ref: '#/components/parameters/BookId'
+      responses:
+        '204':
+          description: 成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - admin
+  /api/v1/books/{book_id}/copies:
+    get:
+      tags:
+      - copies
+      summary: 查看某书目的馆藏副本列表
+      description: 公开；包含 available、borrowed、retired 状态；分页查询。
+      operationId: listBookCopies
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/BookId'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles: []
+    post:
+      tags:
+      - copies
+      summary: 新增具体馆藏副本（管理员）
+      operationId: createBookCopy
+      parameters:
+      - $ref: '#/components/parameters/BookId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyCreate'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyResponse'
+          headers:
+            Location:
+              description: 新建资源的路径
+              schema:
+                type: string
+              example: /api/v1/copies/2001
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - admin
+  /api/v1/copies/{copy_id}:
+    get:
+      tags:
+      - copies
+      summary: 获取具体馆藏副本
+      operationId: getCopy
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/CopyId'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles: []
+    patch:
+      tags:
+      - copies
+      summary: 修改副本条码（管理员；不得修改借阅状态）
+      operationId: updateCopy
+      parameters:
+      - $ref: '#/components/parameters/CopyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CopyPatch'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CopyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - admin
+    delete:
+      tags:
+      - copies
+      summary: 退藏具体副本（管理员；软退藏，已借出时拒绝）
+      operationId: retireCopy
+      description: 不物理删除历史记录；状态从 available 变更为 retired。借阅中的副本拒绝操作。
+      parameters:
+      - $ref: '#/components/parameters/CopyId'
+      responses:
+        '204':
+          description: 成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - admin
+  /api/v1/readers:
+    get:
+      tags:
+      - readers
+      summary: 分页查询读者（管理员）
+      operationId: listReaders
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReaderListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - admin
+    post:
+      tags:
+      - readers
+      summary: 新增读者账号（管理员）
+      operationId: createReader
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReaderCreate'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReaderResponse'
+          headers:
+            Location:
+              description: 新建资源的路径
+              schema:
+                type: string
+              example: /api/v1/readers/42
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - admin
+  /api/v1/readers/{reader_id}:
+    get:
+      tags:
+      - readers
+      summary: 查询读者详情（管理员）
+      operationId: getReader
+      parameters:
+      - $ref: '#/components/parameters/ReaderId'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReaderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - admin
+    patch:
+      tags:
+      - readers
+      summary: 更新读者资料或状态（管理员）
+      operationId: updateReader
+      parameters:
+      - $ref: '#/components/parameters/ReaderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReaderPatch'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReaderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - admin
+    delete:
+      tags:
+      - readers
+      summary: 注销读者账号（管理员；有有效借阅时拒绝）
+      operationId: deleteReader
+      description: 保留借阅历史关联；实现为禁用账号，不物理删除历史。已存在有效借阅时返回 409。
+      parameters:
+      - $ref: '#/components/parameters/ReaderId'
+      responses:
+        '204':
+          description: 成功
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - admin
+  /api/v1/loans:
+    get:
+      tags:
+      - loans
+      summary: 查询所有借阅记录（管理员）
+      operationId: listLoans
+      parameters:
+      - $ref: '#/components/parameters/ReaderFilter'
+      - $ref: '#/components/parameters/LoanStatus'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - &id001
+        name: overdue
+        in: query
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+        description: true 仅返回 active 且 due_at 早于当前 UTC 的借阅；false 不额外筛选
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - admin
+    post:
+      tags:
+      - loans
+      summary: 借阅指定副本（读者自借或管理员代借）
+      operationId: createLoan
+      description: 借阅具体副本。读者必须省略 reader_id；管理员代办必须提供 reader_id。默认借期 30 天、最多有效借阅 5
+        本，可通过环境变量配置。同副本重复借阅返回 COPY_UNAVAILABLE；未启用读者返回 READER_INACTIVE；达到上限返回 LOAN_LIMIT_REACHED。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanCreate'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanResponse'
+              example:
+                data:
+                  id: '3001'
+                  copy_id: '2001'
+                  reader_id: '42'
+                  status: active
+                  borrowed_at: '2026-10-27T06:00:00Z'
+                  due_at: '2026-11-10T06:00:00Z'
+                  returned_at: null
+          headers:
+            Location:
+              description: 新建资源的路径
+              schema:
+                type: string
+              example: /api/v1/loans/3001
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+      x-required-roles:
+      - reader
+      - admin
+      x-ownership-rule: reader 从令牌获取 reader_id，禁止请求指定；admin 必须显式传 reader_id
+  /api/v1/me/loans:
+    get:
+      tags:
+      - loans
+      summary: 获取当前读者的借阅记录
+      operationId: listMyLoans
+      parameters:
+      - $ref: '#/components/parameters/LoanStatus'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - *id001
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanListResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - reader
+  /api/v1/loans/{loan_id}:
+    get:
+      tags:
+      - loans
+      summary: 查询指定借阅记录（所属读者或管理员）
+      operationId: getLoan
+      parameters:
+      - $ref: '#/components/parameters/LoanId'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - reader
+      - admin
+      x-ownership-rule: reader 限自己的借阅；admin 可访问全部
+  /api/v1/loans/{loan_id}/return:
+    post:
+      tags:
+      - loans
+      summary: 归还指定借阅记录（所属读者或管理员）
+      operationId: returnLoan
+      description: 检查所属身份和 active 状态，在同一事务内把借阅变为 returned、副本变为 available；重复归还返回 409（ALREADY_RETURNED），不产生第二次归还记录。
+      parameters:
+      - $ref: '#/components/parameters/LoanId'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles:
+      - reader
+      - admin
+      x-ownership-rule: reader 限自己的借阅；admin 可访问全部
+  /ready:
+    get:
+      operationId: readiness
+      security: []
+      summary: 数据库及 schema_version 就绪检查
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ready
+                required:
+                - status
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /api/books:
+    get:
+      tags:
+      - books
+      summary: 搜索和分页查询书目
+      description: '公开接口（无需认证）。默认只返回 `status=active` 的书目，已归档书目不出现在普通查询结果中。
+
+        返回值直接支撑 Qt 读者端图书列表：`data[]` 的 `title`/`author` 用于主信息，`available_copies` 用于判断"可借"，`status`
+        用于异常态展示。
+
+        `q` 对书名、作者、ISBN 做模糊匹配，空白字符串按未传处理。'
+      operationId: listBooksCompatibility
+      security: []
+      parameters:
+      - $ref: '#/components/parameters/Query'
+      - $ref: '#/components/parameters/Category'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookListResponse'
+              example:
+                data:
+                - id: '1001'
+                  isbn: '9787302000000'
+                  title: 软件工程导论
+                  author: 示例作者
+                  publisher: 示例出版社
+                  category: 计算机
+                  published_on: '2022-05-01'
+                  description: 示例图书简介
+                  status: active
+                  total_copies: 3
+                  available_copies: 2
+                  created_at: '2026-10-27T06:00:00Z'
+                - id: '1002'
+                  isbn: null
+                  title: 馆藏无 ISBN 的旧书
+                  author: 佚名
+                  publisher: null
+                  category: null
+                  published_on: null
+                  description: null
+                  status: active
+                  total_copies: 1
+                  available_copies: 0
+                  created_at: '2026-10-20T02:30:00Z'
+                meta:
+                  page: 1
+                  page_size: 20
+                  total: 2
+                  total_pages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+      x-required-roles: []
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: 撤销当前会话
+      responses:
+        '204':
+          description: 已撤销
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/books/export:
+    get:
+      tags:
+      - books
+      summary: 管理员分页导出书目 JSON
+      description: '公开接口（无需认证）。默认只返回 `status=active` 的书目，已归档书目不出现在普通查询结果中。
+
+        返回值直接支撑 Qt 读者端图书列表：`data[]` 的 `title`/`author` 用于主信息，`available_copies` 用于判断"可借"，`status`
+        用于异常态展示。
+
+        `q` 对书名、作者、ISBN 做模糊匹配，空白字符串按未传处理。'
+      operationId: exportBooks
+      security:
+      - BearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/Query'
+      - $ref: '#/components/parameters/Category'
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookListResponse'
+              example:
+                data:
+                - id: '1001'
+                  isbn: '9787302000000'
+                  title: 软件工程导论
+                  author: 示例作者
+                  publisher: 示例出版社
+                  category: 计算机
+                  published_on: '2022-05-01'
+                  description: 示例图书简介
+                  status: active
+                  total_copies: 3
+                  available_copies: 2
+                  created_at: '2026-10-27T06:00:00Z'
+                - id: '1002'
+                  isbn: null
+                  title: 馆藏无 ISBN 的旧书
+                  author: 佚名
+                  publisher: null
+                  category: null
+                  published_on: null
+                  description: null
+                  status: active
+                  total_copies: 1
+                  available_copies: 0
+                  created_at: '2026-10-20T02:30:00Z'
+                meta:
+                  page: 1
+                  page_size: 20
+                  total: 2
+                  total_pages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+      x-required-roles:
+      - admin
+  /api/v1/books/import:
+    post:
+      operationId: importBooks
+      summary: 管理员批量导入，整批事务；只导入书目，不创建副本
+      x-required-roles:
+      - admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - books
+              properties:
+                books:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items:
+                    $ref: '#/components/schemas/BookCreate'
+      responses:
+        '201':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Book'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '413':
+          description: 请求体超过 1 MiB
+        '415':
+          description: 请求体必须使用 application/json
+  /api/v1/stats:
+    get:
+      operationId: statistics
+      summary: 总借阅、当前借出、逾期、热门书目前十及分类借阅量
+      x-required-roles:
+      - admin
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - total
+                    - active
+                    - overdue
+                    - popular_books
+                    - categories
+                    properties:
+                      total:
+                        type: integer
+                        minimum: 0
+                      active:
+                        type: integer
+                        minimum: 0
+                      overdue:
+                        type: integer
+                        minimum: 0
+                      popular_books:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id:
+                              type: string
+                            title:
+                              type: string
+                            count:
+                              type: integer
+                      categories:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            category:
+                              type: string
+                              nullable: true
+                            count:
+                              type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: 随机 256-bit 令牌；服务端保存 SHA-256 摘要并核验有效期及账号状态。
+  parameters:
+    BookId:
+      name: book_id
+      in: path
+      description: 书目 ID
+      required: true
+      schema:
+        type: string
+        description: 标识符（十进制字符串，数据库可采用 BIGINT）
+        example: '1001'
+        pattern: ^[1-9][0-9]*$
+    CopyId:
+      name: copy_id
+      in: path
+      description: 馆藏副本 ID
+      required: true
+      schema:
+        type: string
+        description: 标识符（十进制字符串，数据库可采用 BIGINT）
+        example: '1001'
+        pattern: ^[1-9][0-9]*$
+    ReaderId:
+      name: reader_id
+      in: path
+      description: 读者 ID
+      required: true
+      schema:
+        type: string
+        description: 标识符（十进制字符串，数据库可采用 BIGINT）
+        example: '1001'
+        pattern: ^[1-9][0-9]*$
+    LoanId:
+      name: loan_id
+      in: path
+      description: 借阅记录 ID
+      required: true
+      schema:
+        type: string
+        description: 标识符（十进制字符串，数据库可采用 BIGINT）
+        example: '1001'
+        pattern: ^[1-9][0-9]*$
+    Page:
+      name: page
+      in: query
+      description: 页码从 1 开始
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: 每页条数，默认20，最大100
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Query:
+      name: q
+      in: query
+      description: 按书名、作者或 ISBN 的关键词模糊搜索
+      required: false
+      schema:
+        type: string
+        maxLength: 100
+    Category:
+      name: category
+      in: query
+      description: 图书分类精确匹配
+      required: false
+      schema:
+        type: string
+        maxLength: 100
+    LoanStatus:
+      name: status
+      in: query
+      description: 借阅记录状态
+      required: false
+      schema:
+        type: string
+        enum:
+        - active
+        - returned
+    ReaderFilter:
+      name: reader_id
+      in: query
+      description: 管理员借阅列表按读者筛选；/me/loans 禁止传 reader_id。
+      required: false
+      schema:
+        type: string
+        description: 标识符（十进制字符串，数据库可采用 BIGINT）
+        example: '1001'
+        pattern: ^[1-9][0-9]*$
+  responses:
+    BadRequest:
+      description: 请求 JSON 无法解析或参数格式错误，code=BAD_REQUEST
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthorized:
+      description: 未认证、登录失败或访问令牌无效，code=UNAUTHENTICATED
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+      headers:
+        WWW-Authenticate:
+          description: 标准 Bearer 认证挑战；token 缺失或无效时返回
+          schema:
+            type: string
+          example: Bearer
+    Forbidden:
+      description: 账号没有对应操作权限，code=PERMISSION_DENIED
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: 指定资源不存在或无权获知其存在，code=RESOURCE_NOT_FOUND
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: '业务状态冲突。按 code 区分具体原因：
+
+        COPY_UNAVAILABLE（副本已借出/已退藏，或同一读者重复借阅）；
+
+        ALREADY_RETURNED（对已归还的借阅再次归还）；
+
+        RESOURCE_IN_USE（书目录尚有借出副本、读者尚有有效借阅，不能归档/注销）；
+
+        DUPLICATE_RESOURCE（ISBN、条码、用户名等唯一约束冲突）。
+
+        扩展：READER_INACTIVE、LOAN_LIMIT_REACHED、INCONSISTENT_STATE。'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Validation:
+      description: 合法 JSON 但字段值不符合校验规则，code=VALIDATION_FAILED；具体字段见 errors[].pointer（RFC
+        6901 JSON Pointer），无字段可指时 errors 可省略
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+          example:
+            type: about:blank
+            title: Unprocessable Entity
+            status: 422
+            code: VALIDATION_FAILED
+            detail: 请求字段校验未通过
+            trace_id: req-demo-002
+            instance: /api/v1/loans
+            errors:
+            - pointer: /copy_id
+              detail: 必须是十进制字符串
+              code: INVALID_FORMAT
+            - pointer: /reader_id
+              detail: reader 角色不得指定 reader_id
+              code: FORBIDDEN_FIELD
+    Internal:
+      description: 服务器内部错误，code=INTERNAL_ERROR；不得泄露 SQL 和堆栈
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: 数据库或依赖暂不可用，code=SERVICE_UNAVAILABLE
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+  schemas:
+    PageMeta:
+      type: object
+      additionalProperties: false
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          example: 20
+        total:
+          type: integer
+          minimum: 0
+          example: 1
+        total_pages:
+          type: integer
+          minimum: 0
+          example: 1
+      required:
+      - page
+      - page_size
+      - total
+      - total_pages
+    Problem:
+      type: object
+      additionalProperties: true
+      properties:
+        type:
+          type: string
+          description: Problem 类别 URI。尚无专属问题 URI 时使用 about:blank
+          example: about:blank
+          format: uri-reference
+        title:
+          type: string
+          description: 错误的简短说明
+          example: Conflict
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+          example: 409
+        detail:
+          type: string
+          description: 对用户安全的错误详情
+          example: 该馆藏副本不可借阅
+        code:
+          type: string
+          description: 稳定业务错误码，不依赖 detail 文案
+          example: COPY_UNAVAILABLE
+        trace_id:
+          type: string
+          description: 便于关联服务日志的请求标识
+          example: req-demo-001
+        instance:
+          type: string
+          description: 可选的本次错误关联 URI
+          example: /api/v1/loans
+        errors:
+          type: array
+          description: 字段级校验错误明细；仅 422 VALIDATION_FAILED 使用，其余错误可省略
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              pointer:
+                type: string
+                description: 出错字段的 JSON Pointer（RFC 6901），指向请求体中的位置
+                example: /copy_id
+              detail:
+                type: string
+                description: 面向用户的字段级说明
+                example: 必须是十进制字符串
+              code:
+                type: string
+                description: 字段级错误码
+                example: INVALID_FORMAT
+            required:
+            - pointer
+            - detail
+      required:
+      - type
+      - title
+      - status
+      - code
+      example:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: COPY_UNAVAILABLE
+        detail: 该馆藏副本不可借阅
+        trace_id: req-demo-001
+        instance: /api/v1/loans
+    Account:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        username:
+          type: string
+          description: 登录账号
+          example: reader001
+        role:
+          type: string
+          example: reader
+          enum:
+          - reader
+          - admin
+        display_name:
+          type: string
+          example: 演示读者
+      required:
+      - id
+      - username
+      - role
+      - display_name
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          example: reader001
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          example: DEMO_PASSWORD_NOT_REAL
+          minLength: 1
+          format: password
+          maxLength: 256
+      required:
+      - username
+      - password
+    LoginResult:
+      type: object
+      additionalProperties: false
+      properties:
+        access_token:
+          type: string
+          description: Bearer 访问令牌（实际值不可记录到日志）
+          example: DEMO_TOKEN
+        token_type:
+          type: string
+          example: Bearer
+          enum:
+          - Bearer
+        expires_in:
+          type: integer
+          minimum: 1
+          description: 有效期，秒
+          example: 3600
+        user:
+          $ref: '#/components/schemas/Account'
+      required:
+      - access_token
+      - token_type
+      - expires_in
+      - user
+    Book:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        isbn:
+          type: string
+          maxLength: 20
+          nullable: true
+          description: 无 ISBN 时可返回 null，也可省略该字段
+        title:
+          type: string
+          example: 软件工程导论
+        author:
+          type: string
+          example: 示例作者
+        publisher:
+          type: string
+          nullable: true
+          description: 未知时返回 null
+        category:
+          type: string
+          nullable: true
+          description: 未分类时返回 null
+        published_on:
+          type: string
+          format: date
+          nullable: true
+          description: 出版日期未知时返回 null；格式为 date，不是 date-time
+        description:
+          type: string
+          nullable: true
+          description: 无简介时返回 null
+        status:
+          type: string
+          example: active
+          enum:
+          - active
+          - archived
+        total_copies:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 3
+        available_copies:
+          type: integer
+          minimum: 0
+          readOnly: true
+          example: 2
+        created_at:
+          type: string
+          description: RFC 3339 日期时间，服务器统一使用 UTC
+          example: '2026-11-10T10:00:00Z'
+          format: date-time
+      required:
+      - id
+      - title
+      - author
+      - status
+      - total_copies
+      - available_copies
+      - created_at
+      example:
+        id: '1001'
+        isbn: '9787302000000'
+        title: 软件工程导论
+        author: 示例作者
+        publisher: 示例出版社
+        category: 计算机
+        published_on: '2022-05-01'
+        description: 示例图书简介
+        status: active
+        total_copies: 3
+        available_copies: 2
+        created_at: '2026-10-27T06:00:00Z'
+    BookCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        isbn:
+          type: string
+          maxLength: 20
+          nullable: true
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        author:
+          type: string
+          minLength: 1
+          maxLength: 255
+        publisher:
+          type: string
+          maxLength: 255
+          nullable: true
+        category:
+          type: string
+          maxLength: 100
+          nullable: true
+        published_on:
+          type: string
+          format: date
+          nullable: true
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+      required:
+      - title
+      - author
+    BookPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        isbn:
+          type: string
+          maxLength: 20
+          nullable: true
+          description: 传 null 表示清空该字段
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 255
+        author:
+          type: string
+          minLength: 1
+          maxLength: 255
+        publisher:
+          type: string
+          maxLength: 255
+          nullable: true
+          description: 传 null 表示清空该字段
+        category:
+          type: string
+          maxLength: 100
+          nullable: true
+        published_on:
+          type: string
+          format: date
+          nullable: true
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+    Copy:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        book_id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        barcode:
+          type: string
+          example: LC-000001
+        status:
+          type: string
+          example: available
+          enum:
+          - available
+          - borrowed
+          - retired
+        created_at:
+          type: string
+          description: RFC 3339 日期时间，服务器统一使用 UTC
+          example: '2026-11-10T10:00:00Z'
+          format: date-time
+      required:
+      - id
+      - book_id
+      - barcode
+      - status
+      - created_at
+      description: status 只能通过借还事务或退藏操作改变，不可直接 PATCH 为 available/borrowed
+    CopyCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        barcode:
+          type: string
+          example: LC-000001
+          minLength: 1
+          maxLength: 64
+      required:
+      - barcode
+    CopyPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        barcode:
+          type: string
+          example: LC-000001
+          minLength: 1
+          maxLength: 64
+    Reader:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: 读者 ID；与登录账号的 user ID 一致
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        username:
+          type: string
+          example: reader001
+        display_name:
+          type: string
+          example: 演示读者
+        email:
+          type: string
+          example: reader@example.org
+          format: email
+          nullable: true
+          description: 未填写时返回 null
+        is_active:
+          type: boolean
+          example: true
+        created_at:
+          type: string
+          description: RFC 3339 日期时间，服务器统一使用 UTC
+          example: '2026-11-10T10:00:00Z'
+          format: date-time
+      required:
+      - id
+      - username
+      - display_name
+      - is_active
+      - created_at
+    ReaderCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          example: reader001
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          example: DEMO_PASSWORD_NOT_REAL
+          minLength: 8
+          format: password
+          maxLength: 256
+        display_name:
+          type: string
+          example: 演示读者
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          example: reader@example.org
+          format: email
+          nullable: true
+          maxLength: 254
+      required:
+      - username
+      - password
+      - display_name
+    ReaderPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          nullable: true
+          description: 传 null 表示清空该字段
+          maxLength: 254
+        is_active:
+          type: boolean
+    Loan:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        copy_id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        reader_id:
+          type: string
+          description: 标识符（十进制字符串，数据库可采用 BIGINT）
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        status:
+          type: string
+          example: active
+          enum:
+          - active
+          - returned
+          description: 只表达借阅生命周期。逾期不是独立状态：由 status=active 且 due_at < 当前时间推导，Qt 端自行计算并展示"已逾期"
+        borrowed_at:
+          type: string
+          description: RFC 3339 日期时间，服务器统一使用 UTC
+          example: '2026-11-10T10:00:00Z'
+          format: date-time
+        due_at:
+          type: string
+          description: 服务端按 LIBRA_LOAN_DAYS 计算，默认 30 天。
+          example: '2026-11-10T10:00:00Z'
+          format: date-time
+        returned_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 未归还时为 null
+          example: null
+      required:
+      - id
+      - copy_id
+      - reader_id
+      - status
+      - borrowed_at
+      - due_at
+      - returned_at
+    LoanCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        copy_id:
+          type: string
+          description: 具体馆藏副本 ID，不是书目 ID
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+        reader_id:
+          type: string
+          description: 管理员代办借阅时必填；普通读者必须省略，读者身份从访问令牌得出
+          example: '1001'
+          pattern: ^[1-9][0-9]*$
+      required:
+      - copy_id
+      description: reader 角色只发送 copy_id；admin 角色借书时还必须传 reader_id。由后端验证角色和读者存在性，不能让
+        reader 冒充他人。
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: '#/components/schemas/LoginResult'
+      required:
+      - data
+    AccountResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: '#/components/schemas/Account'
+      required:
+      - data
+    BookResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: '#/components/schemas/Book'
+      required:
+      - data
+    BookListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Book'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+      required:
+      - data
+      - meta
+    CopyResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: '#/components/schemas/Copy'
+      required:
+      - data
+    CopyListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Copy'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+      required:
+      - data
+      - meta
+    ReaderResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: '#/components/schemas/Reader'
+      required:
+      - data
+    ReaderListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reader'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+      required:
+      - data
+      - meta
+    LoanResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          $ref: '#/components/schemas/Loan'
+      required:
+      - data
+    LoanListResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Loan'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+      required:
+      - data
+      - meta
+x-implementation-decisions:
+  loan-policy: 默认借期 30 天、有效借阅上限 5；环境变量可配置，不实现续借和罚金。
+  archived: 列表仅 active；按 ID 可读取 archived；副本列表含 retired；total_copies 排除 retired。
+  identity: 单一 users 表，reader ID 等于 user ID；用户名大小写敏感；禁用删除会话。
+  uniqueness: 非空 ISBN 全库唯一，不强制 ISBN 校验位；条码大小写敏感且全库唯一。
+  auth: 256-bit opaque token，摘要入库，默认 3600 秒；每直接对端 IP 每分钟 30 次登录，429。
+  compatibility: GET /api/books 是查询别名，遵循本契约完整 Book 对象；旧 publish_year 不再提供。
