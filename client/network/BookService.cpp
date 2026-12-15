@@ -18,12 +18,13 @@ void BookService::cancelSearch()
     }
 }
 
-void BookService::search(const QString &keyword, int page, int pageSize)
+void BookService::search(const QString &keyword, int page, int pageSize, const QString &category)
 {
     cancelSearch();
     message.clear();
     auto *reply = ApiClient::instance().send("GET", "/api/v1/books", {
         {"q", keyword.trimmed()},
+        {"category", category.trimmed()},
         {"page", qMax(1, page)},
         {"page_size", qBound(1, pageSize, 100)}
     });

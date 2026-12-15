@@ -12,6 +12,7 @@ Page {
     // 页面创建完成后，显示全部图书
     Component.onCompleted: {
         searchBooks("")
+        categoryApi.search("", 1, 100)
     }
 
     // 左右布局：左侧固定宽度，右侧使用剩余空间。
@@ -21,7 +22,7 @@ Page {
         anchors.margins: 20
         spacing: 20
 
-        // 侧栏只随内容变高，不再拉成长条；具体分类等接口确认后再添加。
+        // 分类可滚动，避免分类较多时挤出搜索区域。
         Rectangle {
             Layout.preferredWidth: 220
             Layout.preferredHeight: sidebarContent.implicitHeight + 40
@@ -52,35 +53,52 @@ Page {
                     implicitHeight: 1
                     color: "#f0f1f4"
                 }
-                Button {
-                    id: allButton
-                    text: "全部"
+                ScrollView {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 36
-                    // contentItem 控制文字，background 控制圆角和底色。
-                    contentItem: Text {
-                        text: allButton.text
-                        color: "white"
-                        font.pixelSize: 12
-                        verticalAlignment: Text.AlignVCenter
-                        leftPadding: 12
-                    }
-                    background: Rectangle {
-                        radius: 8
-                        color: allButton.hovered ? "#35465c" : "#293749"
-                        border.color: "#233044"
-                    }
-                    onClicked: {
-                        searchInput.text = ""
-                        readerBooksPage.searchBooks("")
+                    Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260)
+                    clip: true
+                    Column {
+                        id: categoryColumn
+                        width: parent.width
+                        spacing: 6
+                        Repeater {
+                            model: [""].concat(readerBooksPage.categories)
+                            delegate: Button {
+                                id: categoryButton
+                                required property string modelData
+                                width: categoryColumn.width
+                                height: 36
+                                text: modelData === "" ? "全部" : modelData
+                                readonly property bool selected: readerBooksPage.activeCategory === modelData
+                                contentItem: Text {
+                                    text: categoryButton.text
+                                    color: categoryButton.selected ? "white" : "#626e7f"
+                                    font.pixelSize: 13
+                                    elide: Text.ElideRight
+                                    verticalAlignment: Text.AlignVCenter
+                                    leftPadding: 12
+                                }
+                                background: Rectangle {
+                                    radius: 8
+                                    color: categoryButton.selected ? "#293749" : categoryButton.hovered ? "#edf1f6" : "transparent"
+                                }
+                                onClicked: {
+                                    readerBooksPage.activeCategory = modelData
+                                    readerBooksPage.searchBooks(searchInput.text.trim())
+                                }
+                            }
+                        }
                     }
                 }
                 Label {
-                    Layout.fillWidth: true
-                    text: "更多分类暂未接入"
-                    font.pixelSize: 11
-                    color: "#a0a7b3"
-                    wrapMode: Text.Wrap
+                    visible: categoryApi.error !== ""
+                    text: "分类加载失败"
+                    color: "#c45656"
+                }
+                Button {
+                    visible: categoryApi.error !== ""
+                    text: "重试分类"
+                    onClicked: { readerBooksPage.categories = []; categoryApi.search("", 1, 100) }
                 }
                 TextField {
                     id: searchInput
@@ -136,6 +154,7 @@ Page {
                         border.color: "#e4e8ef"
                     }
                     onClicked: {
+                        readerBooksPage.activeCategory = ""
                         searchInput.text = ""
                         readerBooksPage.searchBooks("")
                     }
@@ -219,6 +238,31 @@ Page {
         }
     }
 
+    property string activeCategory: ""
+    property var categories: []
+    // 分类来自完整馆藏分页，不受当前关键词或分类筛选影响。
+    BookService {
+        id: categoryApi
+        onBooksReceived: function(books, meta) {
+            let values = readerBooksPage.categories.slice()
+            for (let book of books) {
+                if (typeof book.category === "string" && book.category.trim() !== ""
+                        && values.indexOf(book.category) < 0) values.push(book.category)
+            }
+            values.sort((a, b) => a.localeCompare(b))
+            readerBooksPage.categories = values
+            if (meta.page < meta.total_pages) {
+                categoryNext.pageNumber = meta.page + 1
+                categoryNext.start()
+            }
+        }
+    }
+    Timer {
+        id: categoryNext
+        property int pageNumber: 1
+        interval: 1
+        onTriggered: categoryApi.search("", pageNumber, 100)
+    }
     property int currentPage: 1
     property int totalPages: 0
     property string activeKeyword: ""
@@ -235,6 +279,6 @@ Page {
     function searchBooks(keyword, page = 1) {
         activeKeyword = keyword
         visibleBooks.clear()
-        booksApi.search(keyword, page, 20)
+        booksApi.search(keyword, page, 20, activeCategory)
     }
 }
