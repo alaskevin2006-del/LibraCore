@@ -35,10 +35,7 @@ Page {
     function loadLoans() {
         if (previewMode || loanRequest !== "") return
         loanMessage = ""
-<<<<<<< HEAD
         detailRequests = ({})
-=======
->>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
         loanPage = 1
         collectedLoans = []
         requestLoanPage()
@@ -71,7 +68,6 @@ Page {
                 readerHome.loanMessage = result.status === 409 ? "该副本已不可借，请刷新后重试" : result.message
                 return
             }
-<<<<<<< HEAD
             // QVariantList reaches QML as a sequence, not a native JS Array.
             // Normalize the JSON boundary before array validation/find/concat.
             let body = null
@@ -81,9 +77,6 @@ Page {
                 readerHome.loanMessage = "服务器响应格式错误：无法读取响应数据"
                 return
             }
-=======
-            let body = result.body
->>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
             if (kind === "borrow") {
                 readerHome.loanMessage = "借阅成功"
                 readerHome.loadLoans()
@@ -99,14 +92,10 @@ Page {
             if (kind === "list") {
                 readerHome.collectedLoans = readerHome.collectedLoans.concat(body.data)
                 if (readerHome.loanPage < body.meta.total_pages) { readerHome.loanPage++; readerHome.requestLoanPage() }
-<<<<<<< HEAD
                 else {
                     readerHome.serverLoans = readerHome.collectedLoans
                     readerHome.enrichLoans()
                 }
-=======
-                else readerHome.serverLoans = readerHome.collectedLoans
->>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
             } else {
                 let available = body.data.find(copy => copy.status === "available")
                 if (available) readerHome.borrowRequest = ApiClient.request("POST", "/api/v1/loans", {}, {copy_id: available.id}, true)
@@ -115,7 +104,6 @@ Page {
             }
         }
     }
-<<<<<<< HEAD
     // Deduplicate lookups per refresh; stale responses cannot change a new list.
     property var detailRequests: ({})
     property var copyBooks: ({})
@@ -173,8 +161,6 @@ Page {
             }
         }
     }
-=======
->>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
     property string refreshBookRequest: ""
     property var refreshedBooks: ({})
     Connections {

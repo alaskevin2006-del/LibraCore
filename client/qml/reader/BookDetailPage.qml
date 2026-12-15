@@ -99,11 +99,7 @@ Page {
                         Label { text: "出版社：" + detailPage.field(detailPage.book.publisher); Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
                         Label { text: "ISBN：" + detailPage.field(detailPage.book.isbn); Layout.fillWidth: true; wrapMode: Text.Wrap }
                         Label { text: "分类：" + detailPage.field(detailPage.book.category); Layout.fillWidth: true; wrapMode: Text.Wrap; textFormat: Text.PlainText }
-<<<<<<< HEAD
                         Label { text: "出版信息：" + detailPage.field(detailPage.book.published_on || detailPage.book.publish_date || detailPage.book.publish_year); Layout.fillWidth: true; wrapMode: Text.Wrap }
-=======
-                        Label { text: "出版信息：" + detailPage.field(detailPage.book.publish_date || detailPage.book.publish_year); Layout.fillWidth: true; wrapMode: Text.Wrap }
->>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
                         Label { text: "馆藏总量：" + detailPage.field(detailPage.book.total_copies) + "    可借数量：" + detailPage.field(detailPage.book.available_copies); Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#2999d5" }
                         RowLayout {
                             Button {

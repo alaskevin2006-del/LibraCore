@@ -6,7 +6,6 @@ import "../components"
 
 // 导航与页面容器，继续复用已扩展的 ReaderNavigation
 Page {
-    signal logoutRequested()
     id: adminHome
     // 通知主窗口退出登录
     signal logoutRequested()

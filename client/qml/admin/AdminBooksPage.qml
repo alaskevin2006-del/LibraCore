@@ -410,8 +410,9 @@ Page {
             AdminField {
                 id: searchInput
                 Layout.fillWidth: true
-<<<<<<< HEAD
-                onSearchRequested: function(keyword) { page.searchBooks() }
+                placeholderText: "搜索书名、作者或 ISBN"
+                maximumLength: 100
+                onAccepted: page.searchBooks()
             }
             TextField {
                 id: categoryFilter
@@ -420,17 +421,11 @@ Page {
                 Layout.preferredWidth: 160
                 onAccepted: page.searchBooks()
             }
-            AdminButton { text: "筛选"; onClicked: page.searchBooks() }
+            AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks() }
             AdminButton {
                 text: "重置"
-                onClicked: { searchBar.keyword = ""; categoryFilter.text = ""; page.searchBooks() }
-=======
-                placeholderText: "搜索书名、作者或 ISBN"
-                maximumLength: 100
-                onAccepted: page.searchBooks()
->>>>>>> 5e13e41a26896dca72b7a27bc2a417cf0eb815a3
+                onClicked: { searchInput.text = ""; categoryFilter.text = ""; page.searchBooks() }
             }
-            AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks() }
         }
         Flow {
             Layout.fillWidth: true
