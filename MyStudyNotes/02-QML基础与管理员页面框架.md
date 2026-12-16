@@ -1,0 +1,62 @@
+# 02 QML 基础与管理员页面框架
+
+## 先学会读出界面
+
+QML 文件的大括号里描述有哪些界面对象和属性。比如 `AdminButton { text: "搜索" }` 创建一个按钮，并给它设置文字。**属性**就是对象身上的数据，例如文字、是否可点击或当前页码。按钮内还可以写点击时运行的 JS 代码。 [AdminBooksPage.qml](../client/qml/admin/AdminBooksPage.qml)
+
+```qml
+AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks() }
+```
+
+- `text` 决定按钮显示什么，`primaryAction: true` 让它使用主要操作的样式。
+- `onClicked` 意为“按钮发出点击消息以后”。这种通知叫**信号**，接到信号后执行的代码叫**处理器**。这里处理器运行图书页的 `searchBooks()`。
+- `page` 是图书页开头写的 `id`。QML 的 `id` 是在这个文件的组件内部引用对象用的名字。接口里的 `id` 通常是记录编号，例如书目编号，同一个单词在两处表示不同东西。
+
+| 常见的 QML 写法 | 放到当前代码里怎样理解 |
+| --- | --- |
+| `property int currentPage: 1` | 新建一个整数属性，从第 1 页开始。`bool` 是 `true/false`，`var` 可以放列表或一条记录 |
+| `enabled: !page.busy` | `!` 表示取反。页面在忙时 `busy` 为真，按钮就禁用。这样的式子会跟着依赖值更新，叫**属性绑定**。用 JS 直接给一个已绑定的普通属性赋值，可能会替换原来的绑定 |
+| `readonly property bool saving: writeId !== ""` | `readonly` 表示其他代码用这条式子的结果，不能直接修改它。写操作还在等待时有请求编号，式子就得到 `true` |
+| `RowLayout`、`ColumnLayout` | 前者横着摆控件，后者竖着摆。`Layout.fillWidth: true` 告诉布局可以把分到的宽度给这个控件 |
+| `anchors.fill: parent` | 用四条边把当前对象贴到父对象边缘。比如管理主页的外层布局铺满整个页面。由 `RowLayout` 等管理的子项用 `Layout.*` 控制尺寸 |
+| `Component`、`Loader` | `Component` 是“怎么创建一页”的描述。`Loader` 根据当前选择把某一页真的创建出来。`pageLoader.item` 指它目前装好的页面 |
+
+## QML 里常遇到的几种 JS 写法
+
+| 写法 | 具体读法 |
+| --- | --- |
+| `section === "books"` | 严格比较两边是否相等。`!==` 读成“不相等” |
+| `childSaving \|\| section === currentSection` | 前一项或后一项为真即可。`&&` 要求两项都成立，例如管理馆藏要求书目满足条件且页面空闲 |
+| `book.title ?? ""` | 若书名是 `null` 或 `undefined`，用空字符串。前者常用于明确传空，后者通常表示原数据没有这个字段 |
+| `{ key: "books", label: "图书管理" }` | 一个带名字的记录，JS 叫**对象**。用 `item.key` 取出程序使用的菜单名。用 `[ … ]` 包住多条记录则构成数组 |
+| `let input = searchInput.text.trim()` | 用 `let` 创建临时变量，把输入框文字去掉头尾空格后存进去。`const` 用于当前这段代码不重新给变量赋值的情况 |
+
+## 点击“读者管理”后发生什么
+
+`AdminHome.qml` 一开始把 `currentSection` 设为 `"home"`。`ReaderNavigation` 是上面的导航条，一条菜单有 `key` 和 `label`，例如 `readers` 是程序使用的名字，“读者管理”是用户看到的文字。点击后，共用导航通知外层 `pageRequested("readers")`。[AdminHome.qml](../client/qml/admin/AdminHome.qml) · [ReaderNavigation.qml](../client/qml/components/ReaderNavigation.qml)
+
+```qml
+onPageRequested: function(section) { adminHome.openPage(section) }
+```
+
+```js
+function openPage(section) {
+    if (childSaving || section === currentSection) return
+    currentSection = section
+}
+```
+
+1. 上面的 `section` 收到 `"readers"`，被传给 `openPage()`。
+2. `||` 表示“或者”。如果当前页面在保存，或者已经在读者页，就用 `return` 提前结束。保存期间导航本身也会禁用。
+3. `currentSection` 变成 `"readers"` 后，导航的高亮以及 `Loader.sourceComponent` 都重新计算。`Loader` 选中 `readersComponent` 并创建读者页。
+4. 读者页创建完成后运行 `Component.onCompleted: loadReaders()`。切离后再次打开通常会重新创建页面，所以这个函数可能再次执行。[AdminReadersPage.qml](../client/qml/admin/AdminReadersPage.qml)
+
+四项菜单都经过这个入口。`home` 进入 `AdminIndexPage` 并调用 `refreshData()`，`books` 进入 `AdminBooksPage` 并调用 `loadBooks(1)`，`readers` 进入 `AdminReadersPage` 并调用 `loadReaders()`，`loans` 进入 `AdminLoansPage` 并同时调用 `loadLoans()` 与 `refreshDirectory()`。首页快捷入口也发信号交给同一个 `openPage()`。 [AdminHome.qml](../client/qml/admin/AdminHome.qml)
+
+## 一条接口数据怎样变成一行列表
+
+`ListView` 是显示列表的控件。**模型**是“交给列表的数据”，**委托**是“每一行画成什么样”的模板。图书管理页向 `ListModel` 加入带 `bookTitle` 等字段的记录，再由每一行的 `required property string bookTitle` 接收对应字段。 `required` 是“创建这一行时必须有这个属性”。[AdminBooksPage.qml](../client/qml/admin/AdminBooksPage.qml)
+
+读者和借阅页使用 JS 数组。**数组**是一组按顺序存放的值，用 `[0]` 访问第一条。把这种数组交给列表，行里的 `modelData` 就是当前这条记录，例如 `row.modelData.display_name` 读取读者姓名。单独改普通 JS 数组里面的元素时，QML 的列表绑定未必知道发生了变化。导入页先复制数组，再把新数组赋回属性，让绑定随之更新。 [AdminReadersPage.qml](../client/qml/admin/AdminReadersPage.qml) · [AdminCsvImportPage.qml](../client/qml/admin/AdminCsvImportPage.qml)
+
+**练习**　从 `ReaderNavigation` 的 `onPageRequested` 找到创建借阅页的那条判断。再找到借阅页的 `Component.onCompleted`，看进入时实际启动了哪两次查询。

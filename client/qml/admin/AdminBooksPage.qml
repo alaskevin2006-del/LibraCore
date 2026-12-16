@@ -7,7 +7,6 @@ import "AdminValidation.js" as Validation
 
 Page {
     id: page
-
     property string detailId: ""
     property string writeId: ""
     property string writeMethod: ""
