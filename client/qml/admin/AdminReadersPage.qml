@@ -20,7 +20,6 @@ Page {
     property string writeMethod: ""
     property var submittedBody: ({})
     property string keyword: ""
-    property int currentPage: 1
     property bool ready: false
     readonly property bool loading: readerQuery.loading
     readonly property bool saving: writeId !== ""
@@ -29,12 +28,11 @@ Page {
         let match = (r.display_name + " " + r.username).toLowerCase().indexOf(page.keyword.toLowerCase()) >= 0
         return match && (stateBox.currentIndex === 0 || r.is_active === (stateBox.currentIndex === 1))
     })
-    readonly property int totalPages: Math.ceil(filteredReaders.length / 20)
     // 只筛选手头的读者名单，搜索时不用再发请求。
-    function searchReaders() {
+    function searchReaders(input) {
         if (busy) return
-        keyword = search.text.trim()
-        currentPage = 1
+        keyword = input
+        readersList.positionViewAtBeginning()
     }
     function loadReaders() {
         if (busy) return
@@ -50,7 +48,6 @@ Page {
         onCompleted: function(rows) {
             if (!rows.every(r => typeof r.username === "string" && typeof r.display_name === "string" && typeof r.is_active === "boolean")) { page.queryError = "读者资料不完整"; page.finishRefresh(false); return }
             page.readers = rows; page.ready = true
-            page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages))
             page.finishRefresh(true)
         }
         onFailed: function(message) { page.queryError = message; page.finishRefresh(false) }
@@ -116,21 +113,17 @@ Page {
             Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
             verticalAlignment: Text.AlignVCenter
         }
-        RowLayout {
+        AdminSearchBar {
             Layout.fillWidth: true; enabled: !page.busy
             Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
-            spacing: 8
-            AdminField {
-                id: search; Layout.fillWidth: true; Layout.fillHeight: true
-                placeholderText: "搜索读者姓名或账号"; maximumLength: 100
-                onAccepted: page.searchReaders()
-            }
+            placeholderText: "搜索读者姓名或账号"
+            onSearchRequested: function(keyword) { page.searchReaders(keyword) }
+
             ComboBox {
                 id: stateBox; model: ["全部状态","正常","已停用"]
                 Layout.preferredWidth: 140; Layout.fillHeight: true
-                onActivated: page.currentPage = 1
+                onActivated: readersList.positionViewAtBeginning()
             }
-            AdminButton { text: "搜索"; primaryAction: true; Layout.fillHeight: true; onClicked: page.searchReaders() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -195,8 +188,9 @@ Page {
                         }
                     }
                     ListView {
+                        id: readersList
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                        model: page.ready && !page.loading ? page.filteredReaders.slice((page.currentPage-1)*20, page.currentPage*20) : []
+                        model: page.ready ? page.filteredReaders : []
                         delegate: Rectangle {
                             id: row
                             required property var modelData
@@ -248,13 +242,8 @@ Page {
             Layout.fillWidth: true
             Layout.minimumHeight: 64; Layout.preferredHeight: 64; Layout.maximumHeight: 64
             spacing: 12
-            AdminPagination {
-                enabled: page.ready && !page.busy
-                currentPage: page.currentPage
-                totalPages: page.totalPages
-                ready: page.ready
-                summary: page.ready ? "共 " + page.filteredReaders.length + " 位读者" : ""
-                onPageRequested: function(pageNumber) { page.currentPage = pageNumber }
+            Label {
+                text: page.ready ? "共 " + page.filteredReaders.length + " 位读者" : "未取得总数"
             }
             ScrollView {
                 id: statusScroll

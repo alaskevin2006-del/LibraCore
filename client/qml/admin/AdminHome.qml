@@ -48,11 +48,6 @@ Page {
             }
         }
 
-        Button {
-            text: "退出登录"
-            enabled: !adminHome.childSaving
-            onClicked: adminHome.logoutRequested()
-        }
         Loader { // 切换页面,currentsection变化才创建新页面，component作为模版传给Loader来实例化
             id: pageLoader
             Layout.fillWidth: true

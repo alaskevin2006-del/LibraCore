@@ -5,19 +5,21 @@ import QtQuick.Layouts
 import LibraCore.Network 1.0
 import "AdminValidation.js" as Validation
 
-// 数量卡片读取总条数，图表需要各页的明细。
-Page {
+Page { // 页面
     id: page
-    signal sectionRequested(string section)
+    signal sectionRequested(string section) // 信号发通知给其他对象（外层页面可监听）
+    // 三个卡片的数据文字
     readonly property bool saving: false
     property string bookCount: "—"
     property string readerCount: "—"
     property string loanCount: "—"
+    // 三个卡片的状态
     property string bookMessage: ""
     property string readerMessage: ""
     property string loanMessage: ""
-    property string categoryMessage: ""
-    property string loanChartMessage: ""
+
+    property string categoryMessage: "" // 分类统计图的状态
+    property string loanChartMessage: "" // 借阅统计图的状态
     property string readerRequest: ""
     property string loanRequest: ""
     property bool scanningBooks: false

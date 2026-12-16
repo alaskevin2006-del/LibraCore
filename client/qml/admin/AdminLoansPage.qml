@@ -19,7 +19,6 @@ Page {
     property string writeId: ""
     property var targetLoan: null
     property string formError: ""
-    property int currentPage: 1
     property double nowTime: Date.now()
     readonly property bool loading: loanQuery.loading
     readonly property bool saving: writeId !== ""
@@ -43,7 +42,6 @@ Page {
         if (index === 3) return r.status === "returned"
         return true
     })
-    readonly property int totalPages: Math.ceil(visibleRows.length / 20)
     background: Rectangle { color: "white"; radius: 12 }
 
     function validDue(row) { return typeof row.due_at === "string" && row.due_at !== "" && !isNaN(new Date(row.due_at).getTime()) }
@@ -72,10 +70,10 @@ Page {
         return row.display_name.toLowerCase().indexOf(term) >= 0
                 || row.username.toLowerCase().indexOf(term) >= 0
     }
-    function searchReaders() {
+    function searchReaders(input) {
         if (busy) return
-        keyword = readerInput.text.trim().toLowerCase()
-        currentPage = 1
+        keyword = input.toLowerCase()
+        loansList.positionViewAtBeginning()
         if (keyword !== "" && !directoryReady && !directory.loading)
             refreshDirectory()
     }
@@ -88,7 +86,6 @@ Page {
             if (!rows.every(r => typeof r.display_name === "string" && typeof r.username === "string")) { page.directoryError = "读者资料不完整，无法按姓名查询"; return }
             page.readerRows = rows
             page.directoryReady = true
-            page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages))
         }
         onFailed: function(message) { page.directoryError = message; page.readerRows = []; page.directoryReady = false }
     }
@@ -101,7 +98,8 @@ Page {
                     page.queryError = "借阅记录与查询条件不一致"; page.finishRefresh(false); return
                 }
             }
-            page.loanRows = rows; page.loaded = true; page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages))
+            page.loanRows = rows
+            page.loaded = true
             if (page.pendingSuccess && !rows.some(r => Validation.normalizeId(r.id) === Validation.normalizeId(page.targetLoan.id) && r.status === "returned")) { page.pendingSuccess = false; page.success = false; page.feedback = "服务器已确认归还，但最新列表未显示对应归还记录，请核对" }
             page.finishRefresh(true)
         }
@@ -129,7 +127,7 @@ Page {
             page.formError = loanQuery.errorText(result)
         }
     }
-    Timer { interval: 60000; repeat: true; running: true; onTriggered: { page.nowTime = Date.now(); page.currentPage = Math.max(1, Math.min(page.currentPage, page.totalPages)) } }
+    Timer { interval: 60000; repeat: true; running: true; onTriggered: page.nowTime = Date.now() }
     Component.onCompleted: { loadLoans(); refreshDirectory() }
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 20; spacing: 10
@@ -139,21 +137,17 @@ Page {
             Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
             verticalAlignment: Text.AlignVCenter
         }
-        RowLayout {
+        AdminSearchBar {
             Layout.fillWidth: true; enabled: !page.busy
             Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
-            spacing: 8
-            AdminField {
-                id: readerInput; Layout.fillWidth: true; Layout.fillHeight: true
-                placeholderText: "搜索读者姓名或账号"; maximumLength: 100
-                onAccepted: page.searchReaders()
-            }
+            placeholderText: "搜索读者姓名或账号"
+            onSearchRequested: function(keyword) { page.searchReaders(keyword) }
+
             ComboBox {
                 id: statusBox; model: ["全部状态", "借阅中", "已逾期", "已归还"]
                 Layout.preferredWidth: 140; Layout.fillHeight: true
-                onActivated: page.currentPage = 1
+                onActivated: loansList.positionViewAtBeginning()
             }
-            AdminButton { text: "搜索"; primaryAction: true; Layout.fillHeight: true; onClicked: page.searchReaders() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -236,8 +230,9 @@ Page {
                         }
                     }
                     ListView {
+                        id: loansList
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                        model: page.ready ? page.visibleRows.slice((page.currentPage - 1) * 20, page.currentPage * 20) : []
+                        model: page.ready ? page.visibleRows : []
                         delegate: Rectangle {
                             id: row
                             required property var modelData
@@ -320,13 +315,8 @@ Page {
             Layout.fillWidth: true
             Layout.minimumHeight: 64; Layout.preferredHeight: 64; Layout.maximumHeight: 64
             spacing: 12
-            AdminPagination {
-                enabled: page.ready && !page.busy
-                currentPage: page.currentPage
-                totalPages: page.totalPages
-                ready: page.ready
-                summary: page.ready ? "共 " + page.visibleRows.length + " 条记录" : ""
-                onPageRequested: function(pageNumber) { page.currentPage = pageNumber }
+            Label {
+                text: page.ready ? "共 " + page.visibleRows.length + " 条记录" : "未取得总数"
             }
             ScrollView {
                 id: statusScroll

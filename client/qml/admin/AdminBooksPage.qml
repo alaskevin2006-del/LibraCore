@@ -11,10 +11,19 @@ Page {
     property string writeId: ""
     property string writeMethod: ""
     property string keyword: ""
-    property int currentPage: 1
-    property int requestedPage: 1
-    property int totalPages: 0
-    property int totalBooks: 0
+    property string activeCategory: ""
+    readonly property var categoryOptions: {
+        const names = categoryCatalog.categories.slice()
+        if (activeCategory !== "" && !names.includes(activeCategory))
+            names.push(activeCategory)
+        return [{ label: "全部分类", value: "" }].concat(
+            names.map(name => ({ label: name, value: name })))
+    }
+    property bool fetchingBooks: false
+    property int nextBookPage: 1
+    property double expectedBookTotal: 0
+    property int expectedBookPageSize: 0
+    property var pendingBookRows: []
     property var selectedBook: ({})
     property var bookRows: []
     property int selectedIndex: -1
@@ -44,7 +53,7 @@ Page {
             pendingSuccess = ""
         }
     }
-    readonly property bool loading: booksApi.loading || detailId !== ""
+    readonly property bool loading: fetchingBooks || detailId !== ""
     readonly property bool saving: writeId !== "" || copiesDialog.saving || exporter.busy || (importLoader.item && importLoader.item.saving) || false
     readonly property bool busy: loading || saving
     readonly property bool hasSelection: selectedIndex >= 0
@@ -63,9 +72,12 @@ Page {
         return result.message || "请求失败，请核对服务器状态"
     }
 
-    function loadBooks(pageNumber) {
-        if (saving || detailId !== "") return
-        requestedPage = pageNumber
+    function loadBooks() {
+        if (busy) return
+        nextBookPage = 1
+        expectedBookTotal = 0
+        expectedBookPageSize = 0
+        pendingBookRows = []
         detailVisible = false
         detailReady = false
         detailStale = false
@@ -76,12 +88,12 @@ Page {
         queryError = ""
         listWarning = ""
         bookModel.clear()
-        booksApi.search(keyword, pageNumber, 20, categoryFilter.text)
+        fetchingBooks = true
+        booksApi.search(keyword, 1, 100, activeCategory)
     }
 
-    function searchBooks() {
+    function searchBooks(input) {
         if (busy) return
-        let input = searchInput.text.trim()
         if (input.length > 100) {
             feedbackSuccess = false
             feedback = "搜索关键词最多 100 个字符"
@@ -90,25 +102,67 @@ Page {
         restoreIndex = -1
         keyword = input
         feedback = ""
-        loadBooks(1)
+        loadBooks()
     }
 
     BookService {
         id: booksApi
-        onBooksReceived: function(books, meta) {
-            page.showBooks(books, meta)
-        }
+        onBooksReceived: function(books, meta) { page.acceptBookPage(books, meta) }
         onStateChanged: {
-            if (booksApi.error !== "") {
-                page.queryError = booksApi.error
-                page.finishRefresh(false)
-                console.warn("[图书列表]", booksApi.error)
-            }
+            if (page.fetchingBooks && booksApi.error !== "")
+                page.failBookQuery(booksApi.error)
         }
     }
 
-    function showBooks(books, meta) {
-        bookModel.clear()
+    // 当前回复处理完后，再读取下一批书目。
+    Timer {
+        id: bookPageTimer
+        interval: 1
+        onTriggered: booksApi.search(page.keyword, page.nextBookPage, 100, page.activeCategory)
+    }
+
+    AdminBookCategories { id: categoryCatalog }
+
+    function failBookQuery(message) {
+        bookPageTimer.stop()
+        pendingBookRows = []
+        queryError = message
+        fetchingBooks = false
+        finishRefresh(false)
+    }
+
+    function acceptBookPage(books, meta) {
+        if (!fetchingBooks) return
+        if (!Validation.validPage(books, meta, nextBookPage)) {
+            failBookQuery("图书列表数据不完整，请刷新重试")
+            return
+        }
+        if (nextBookPage === 1) {
+            expectedBookTotal = meta.total
+            expectedBookPageSize = meta.page_size
+        } else if (meta.total !== expectedBookTotal || meta.page_size !== expectedBookPageSize) {
+            failBookQuery("读取期间图书列表发生变化，请刷新重试")
+            return
+        }
+
+        for (const book of books)
+            pendingBookRows.push(book)
+        if (nextBookPage < meta.total_pages) {
+            nextBookPage++
+            bookPageTimer.start()
+            return
+        }
+        if (pendingBookRows.length !== expectedBookTotal) {
+            failBookQuery("未读取全部书目，请刷新重试")
+            return
+        }
+        showBooks(pendingBookRows)
+        pendingBookRows = []
+        fetchingBooks = false
+        finishRefresh(true)
+    }
+
+    function showBooks(books) {
         let incomplete = 0
         let rows = []
         if (books.length > 0) {
@@ -145,10 +199,6 @@ Page {
             })
         }
         bookRows = rows
-        currentPage = meta.page
-        totalPages = meta.total_pages
-        totalBooks = meta.total
-        queryError = ""
         if (restoreIndex >= 0) {
             let index = Math.min(restoreIndex, bookModel.count - 1)
             restoreIndex = -1
@@ -157,13 +207,12 @@ Page {
                     bookList.positionViewAtIndex(index, ListView.Beginning)
             })
         }
-        console.log("[图书列表] 查询成功，当前页", bookModel.count, "条，字段不完整", incomplete, "条")
+        console.log("[图书列表] 查询成功，共", bookModel.count, "条，字段不完整", incomplete, "条")
         if (incomplete > 0) {
             console.warn("[图书列表] 部分记录缺少有效字符串 ID、库存或状态；不猜测缺失字段")
             let warning = "部分书目资料不完整；缺少有效 ID 时只能查看。"
             listWarning = warning
         }
-        finishRefresh(true)
     }
 
     // 先用列表已有的资料打开详情，再请求更多字段。
@@ -200,14 +249,14 @@ Page {
         detailNote = ""
         if (listDirty) {
             listDirty = false
-            loadBooks(currentPage)
+            loadBooks()
         } else {
             restoreIndex = -1
         }
     }
 
     function refreshAfterWrite() {
-        // 写入后先更新详情，回到列表时再重查当前页。
+        // 写入后先更新详情，回到列表时再重新查询。
         listDirty = true
         detailStale = true
         loadDetail()
@@ -278,17 +327,18 @@ Page {
         }
         editor.close()
         archiveDialog.close()
+        categoryCatalog.reload()
         if (writeMethod === "DELETE") {
             pendingSuccess = "图书已下架"
             listDirty = false
             restoreIndex = -1
-            loadBooks(1)
+            loadBooks()
         } else if (writeMethod === "PATCH") {
             pendingSuccess = "图书资料修改成功"
             refreshAfterWrite()
         } else {
             pendingSuccess = "新增图书成功，可在详情中添加馆藏"
-            loadBooks(1)
+            loadBooks()
         }
     }
 
@@ -302,7 +352,10 @@ Page {
         }
     }
 
-    Component.onCompleted: loadBooks(1)
+    Component.onCompleted: {
+        loadBooks()
+        categoryCatalog.reload()
+    }
 
     ColumnLayout {
         id: listContent
@@ -315,24 +368,33 @@ Page {
         RowLayout {
             Layout.fillWidth: true
             enabled: !page.busy
-            AdminField {
-                id: searchInput
+            AdminSearchBar {
+                id: bookSearch
                 Layout.fillWidth: true
+                spacing: 5
+                fillControlsHeight: false
                 placeholderText: "搜索书名、作者或 ISBN"
-                maximumLength: 100
-                onAccepted: page.searchBooks()
+                onSearchRequested: function(keyword) { page.searchBooks(keyword) }
+
+                ComboBox {
+                    model: page.categoryOptions
+                    textRole: "label"
+                    valueRole: "value"
+                    currentValue: page.activeCategory
+                    Layout.preferredWidth: 160
+                    onActivated: function(index) {
+                        page.activeCategory = valueAt(index)
+                        bookSearch.submitSearch()
+                    }
+                }
             }
-            TextField {
-                id: categoryFilter
-                placeholderText: "分类（精确匹配）"
-                maximumLength: 100
-                Layout.preferredWidth: 160
-                onAccepted: page.searchBooks()
-            }
-            AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks() }
             AdminButton {
                 text: "重置"
-                onClicked: { searchInput.text = ""; categoryFilter.text = ""; page.searchBooks() }
+                onClicked: {
+                    bookSearch.keyword = ""
+                    page.activeCategory = ""
+                    bookSearch.submitSearch()
+                }
             }
         }
         Flow {
@@ -342,7 +404,13 @@ Page {
             AdminButton { primaryAction: true; text: "＋ 新增图书"; onClicked: editor.openForBook(null) }
             AdminButton { text: "批量导入"; onClicked: page.importVisible = true }
             AdminButton { text: "导出图书清单"; onClicked: exporter.open() }
-            AdminButton { text: "刷新"; onClicked: page.loadBooks(page.currentPage) }
+            AdminButton {
+                text: "刷新"
+                onClicked: {
+                    page.loadBooks()
+                    categoryCatalog.reload()
+                }
+            }
         }
         Label {
             Layout.fillWidth: true
@@ -350,11 +418,18 @@ Page {
             elide: Text.ElideRight
         }
         AdminNotice { Layout.fillWidth: true; message: page.feedback; success: page.feedbackSuccess; onDismissed: page.feedback = "" }
+        Label {
+            Layout.fillWidth: true
+            visible: categoryCatalog.error !== ""
+            text: "分类加载失败，可点击“刷新”重试。"
+            color: "#909399"
+            wrapMode: Text.Wrap
+        }
         Label { Layout.fillWidth: true; text: page.listWarning; visible: text !== ""; wrapMode: Text.Wrap; color: "#909399" }
         Label { text: "正在导出图书清单…"; visible: exporter.busy }
         BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
         Label { Layout.fillWidth: true; text: page.queryError; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        AdminButton { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadBooks(page.requestedPage) }
+        AdminButton { text: "重试查询"; visible: page.queryError !== ""; enabled: !page.busy; onClicked: page.loadBooks() }
         Label { text: "暂无匹配的图书"; visible: !page.loading && page.queryError === "" && bookModel.count === 0 }
 
         ListView {
@@ -420,13 +495,9 @@ Page {
             }
             ScrollBar.vertical: ScrollBar {}
         }
-        AdminPagination {
+        Label {
             Layout.fillWidth: true
-            enabled: !page.busy && page.queryError === ""
-            currentPage: page.currentPage
-            totalPages: page.totalPages
-            summary: page.loading || page.queryError !== "" ? "未取得总数" : "共 " + page.totalBooks + " 种书目"
-            onPageRequested: function(pageNumber) { page.loadBooks(pageNumber) }
+            text: page.loading || page.queryError !== "" ? "未取得总数" : "共 " + bookModel.count + " 种书目"
         }
     }
 
@@ -478,7 +549,10 @@ Page {
                     if (importPage.saving) return
                     let refresh = importPage.attempted
                     page.importVisible = false
-                    if (refresh) page.loadBooks(page.currentPage)
+                    if (refresh) {
+                        page.loadBooks()
+                        categoryCatalog.reload()
+                    }
                 }
             }
         }
@@ -490,6 +564,7 @@ Page {
         anchors.centerIn: parent
         saving: page.saving
         canEdit: page.canEdit
+        categories: categoryCatalog.categories
         onSubmitted: function(body) {
             if (editor.editing)
                 page.sendWrite("PATCH", "/api/v1/books/" + page.selectedBook.id, body)

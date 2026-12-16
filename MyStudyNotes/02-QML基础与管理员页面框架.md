@@ -2,19 +2,19 @@
 
 ## 先学会读出界面
 
-QML 文件的大括号里描述有哪些界面对象和属性。比如 `AdminButton { text: "搜索" }` 创建一个按钮，并给它设置文字。**属性**就是对象身上的数据，例如文字、是否可点击或当前页码。按钮内还可以写点击时运行的 JS 代码。 [AdminBooksPage.qml](../client/qml/admin/AdminBooksPage.qml)
+QML 文件的大括号里描述有哪些界面对象和属性。下面这行创建一个“新增图书”按钮。**属性**就是对象身上的数据，例如文字、是否可点击或当前页码。按钮内还可以写点击时运行的 JS 代码。 [AdminBooksPage.qml](../client/qml/admin/AdminBooksPage.qml)
 
 ```qml
-AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks() }
+AdminButton { primaryAction: true; text: "＋ 新增图书"; onClicked: editor.openForBook(null) }
 ```
 
 - `text` 决定按钮显示什么，`primaryAction: true` 让它使用主要操作的样式。
-- `onClicked` 意为“按钮发出点击消息以后”。这种通知叫**信号**，接到信号后执行的代码叫**处理器**。这里处理器运行图书页的 `searchBooks()`。
-- `page` 是图书页开头写的 `id`。QML 的 `id` 是在这个文件的组件内部引用对象用的名字。接口里的 `id` 通常是记录编号，例如书目编号，同一个单词在两处表示不同东西。
+- `onClicked` 意为“按钮发出点击消息以后”。这种通知叫**信号**，接到信号后执行的代码叫**处理器**。这里处理器调用编辑器的 `openForBook(null)`，用 `null` 表示没有要编辑的旧书目，打开一份空表单。
+- `editor` 是图书编辑器实例的 `id`。QML 的 `id` 是在这个文件的组件内部引用对象用的名字。接口里的 `id` 通常是记录编号，例如书目编号，同一个单词在两处表示不同东西。
 
 | 常见的 QML 写法 | 放到当前代码里怎样理解 |
 | --- | --- |
-| `property int currentPage: 1` | 新建一个整数属性，从第 1 页开始。`bool` 是 `true/false`，`var` 可以放列表或一条记录 |
+| `property int nextBookPage: 1` | 新建一个整数属性，记录自动查询要读取的批次页码，从 1 开始。`bool` 是 `true/false`，`var` 可以放列表或一条记录 |
 | `enabled: !page.busy` | `!` 表示取反。页面在忙时 `busy` 为真，按钮就禁用。这样的式子会跟着依赖值更新，叫**属性绑定**。用 JS 直接给一个已绑定的普通属性赋值，可能会替换原来的绑定 |
 | `readonly property bool saving: writeId !== ""` | `readonly` 表示其他代码用这条式子的结果，不能直接修改它。写操作还在等待时有请求编号，式子就得到 `true` |
 | `RowLayout`、`ColumnLayout` | 前者横着摆控件，后者竖着摆。`Layout.fillWidth: true` 告诉布局可以把分到的宽度给这个控件 |
@@ -29,7 +29,7 @@ AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks()
 | `childSaving \|\| section === currentSection` | 前一项或后一项为真即可。`&&` 要求两项都成立，例如管理馆藏要求书目满足条件且页面空闲 |
 | `book.title ?? ""` | 若书名是 `null` 或 `undefined`，用空字符串。前者常用于明确传空，后者通常表示原数据没有这个字段 |
 | `{ key: "books", label: "图书管理" }` | 一个带名字的记录，JS 叫**对象**。用 `item.key` 取出程序使用的菜单名。用 `[ … ]` 包住多条记录则构成数组 |
-| `let input = searchInput.text.trim()` | 用 `let` 创建临时变量，把输入框文字去掉头尾空格后存进去。`const` 用于当前这段代码不重新给变量赋值的情况 |
+| `let index = statusBox.currentIndex` | 用 `let` 创建临时变量，把借阅状态下拉框的当前选项编号存进去。`const` 用于当前这段代码不重新给变量赋值的情况 |
 
 ## 点击“读者管理”后发生什么
 
@@ -51,7 +51,7 @@ function openPage(section) {
 3. `currentSection` 变成 `"readers"` 后，导航的高亮以及 `Loader.sourceComponent` 都重新计算。`Loader` 选中 `readersComponent` 并创建读者页。
 4. 读者页创建完成后运行 `Component.onCompleted: loadReaders()`。切离后再次打开通常会重新创建页面，所以这个函数可能再次执行。[AdminReadersPage.qml](../client/qml/admin/AdminReadersPage.qml)
 
-四项菜单都经过这个入口。`home` 进入 `AdminIndexPage` 并调用 `refreshData()`，`books` 进入 `AdminBooksPage` 并调用 `loadBooks(1)`，`readers` 进入 `AdminReadersPage` 并调用 `loadReaders()`，`loans` 进入 `AdminLoansPage` 并同时调用 `loadLoans()` 与 `refreshDirectory()`。首页快捷入口也发信号交给同一个 `openPage()`。 [AdminHome.qml](../client/qml/admin/AdminHome.qml)
+四项菜单都经过这个入口。`home` 进入 `AdminIndexPage` 并调用 `refreshData()`，`books` 进入 `AdminBooksPage` 并调用 `loadBooks()`，`readers` 进入 `AdminReadersPage` 并调用 `loadReaders()`，`loans` 进入 `AdminLoansPage` 并同时调用 `loadLoans()` 与 `refreshDirectory()`。首页快捷入口也发信号交给同一个 `openPage()`。 [AdminHome.qml](../client/qml/admin/AdminHome.qml)
 
 ## 一条接口数据怎样变成一行列表
 

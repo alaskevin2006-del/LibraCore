@@ -10,6 +10,7 @@ AdminDialog {
     property bool saving: false
     property bool canEdit: false
     property string errorMessage: ""
+    property var categories: []
     property var originalBook: null
     readonly property bool editing: originalBook !== null
 
@@ -20,6 +21,15 @@ AdminDialog {
     closePolicy: Popup.NoAutoClose
     title: editing ? "编辑图书资料" : "新增图书"
 
+    function updateCategoryChoices(value) {
+        categoryInput.model = categories
+        categoryInput.currentIndex = categories.indexOf(value)
+        categoryInput.editText = value
+    }
+
+    // 分类列表可能在表单打开后才读完，更新选项时保留已输入的内容。
+    onCategoriesChanged: if (visible) updateCategoryChoices(categoryInput.editText)
+
     function openForBook(book) {
         originalBook = book
         errorMessage = ""
@@ -28,7 +38,7 @@ AdminDialog {
         authorInput.text = fields.author ?? ""
         isbnInput.text = fields.isbn ?? ""
         publisherInput.text = fields.publisher ?? ""
-        categoryInput.text = fields.category ?? ""
+        updateCategoryChoices(fields.category ?? "")
         const rawDate = String(fields.published_on ?? "")
         dateInput.text = /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : ""
         dateInput.initialText = dateInput.text
@@ -73,13 +83,18 @@ AdminDialog {
             errorMessage = "简介最多 2000 字符"
             return
         }
+        const category = optionalText(categoryInput.editText)
+        if (category !== null && category.length > 100) {
+            errorMessage = "分类最多 100 个字符"
+            return
+        }
 
         const body = {
             title: title,
             author: author,
             isbn: optionalText(isbnInput.text),
             publisher: optionalText(publisherInput.text),
-            category: optionalText(categoryInput.text),
+            category: category,
             published_on: optionalText(dateInput.text),
             description: optionalText(descriptionInput.text)
         }
@@ -133,11 +148,19 @@ AdminDialog {
                     readOnly: editor.saving
                 }
                 Label { text: "分类" }
-                AdminField {
+                ComboBox {
                     id: categoryInput
                     Layout.fillWidth: true
-                    maximumLength: 100
-                    readOnly: editor.saving
+                    editable: true
+                    enabled: !editor.saving
+                    validator: RegularExpressionValidator { regularExpression: /.{0,100}/ }
+                }
+                Item {}
+                Label {
+                    Layout.fillWidth: true
+                    text: "可选择已有分类，也可输入新分类或留空"
+                    color: "#909399"
+                    wrapMode: Text.Wrap
                 }
                 Label { text: "出版日期" }
                 AdminField {

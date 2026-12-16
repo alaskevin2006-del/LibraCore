@@ -26,15 +26,13 @@ AdminDialog {
     property bool success: false
     property string pendingSuccess: ""
     property bool changed: false
-    property int currentPage: 1
-    readonly property int totalPages: Math.ceil(copies.length / 20)
     readonly property bool loading: copyQuery.loading
     readonly property bool saving: writeId !== ""
     readonly property bool busy: loading || saving
     readonly property var activeCopies: copies.filter(c => c.status !== "retired")
     readonly property var availableCopies: copies.filter(c => c.status === "available")
     function openForBook(id, name) {
-        bookId = id; bookTitle = name; changed = false; feedback = ""; pendingSuccess = ""; copies = []; currentPage = 1
+        bookId = id; bookTitle = name; changed = false; feedback = ""; pendingSuccess = ""; copies = []
         open(); loadCopies()
     }
     function loadCopies() {
@@ -52,7 +50,6 @@ AdminDialog {
                 }
             }
             dialog.copies = rows
-            dialog.currentPage = Math.max(1, Math.min(dialog.currentPage, dialog.totalPages))
             // 写入成功后，从重新读到的列表中核对这册书。
             if (dialog.pendingSuccess !== "") {
                 let latest = rows.find(c => Validation.normalizeId(c.id) === dialog.confirmedCopyId)
@@ -172,7 +169,7 @@ AdminDialog {
                 }
                 ListView {
                     Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                    model: dialog.copies.slice((dialog.currentPage - 1) * 20, dialog.currentPage * 20)
+                    model: dialog.copies
                     visible: !dialog.loading && dialog.queryError === ""
                     delegate: Rectangle {
                         id: row
@@ -207,11 +204,9 @@ AdminDialog {
             }
         }
         Label { text: "暂无馆藏"; visible: !dialog.loading && dialog.queryError === "" && dialog.copies.length === 0 }
-        AdminPagination {
-            enabled: !dialog.busy && dialog.queryError === ""
-            currentPage: dialog.currentPage
-            totalPages: dialog.totalPages
-            onPageRequested: function(pageNumber) { dialog.currentPage = pageNumber }
+        Label {
+            Layout.fillWidth: true
+            text: dialog.loading || dialog.queryError !== "" ? "未取得总数" : "共 " + dialog.copies.length + " 条馆藏记录"
         }
     }
     footer: DialogButtonBox {
