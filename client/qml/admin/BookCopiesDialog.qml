@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
+import "AdminValidation.js" as Validation
 
 AdminDialog {
     id: dialog
@@ -46,14 +47,15 @@ AdminDialog {
         id: copyQuery
         onCompleted: function(rows) {
             for (let c of rows) {
-                if (copyQuery.normalizeId(c.book_id) !== dialog.bookId || typeof c.barcode !== "string" || ["available","borrowed","retired"].indexOf(c.status) < 0) {
+                if (Validation.normalizeId(c.book_id) !== dialog.bookId || typeof c.barcode !== "string" || ["available","borrowed","retired"].indexOf(c.status) < 0) {
                     dialog.queryError = "馆藏资料不完整，请刷新"; dialog.finishRefresh(false); return
                 }
             }
             dialog.copies = rows
             dialog.currentPage = Math.max(1, Math.min(dialog.currentPage, dialog.totalPages))
+            // 写入成功后，从重新读到的列表中核对这册书。
             if (dialog.pendingSuccess !== "") {
-                let latest = rows.find(c => copyQuery.normalizeId(c.id) === dialog.confirmedCopyId)
+                let latest = rows.find(c => Validation.normalizeId(c.id) === dialog.confirmedCopyId)
                 let verified = dialog.writeMethod === "DELETE" ? (!latest || latest.status === "retired") : (latest && latest.barcode === dialog.submittedBarcode)
                 if (!verified) {
                     dialog.pendingSuccess = ""
@@ -80,7 +82,7 @@ AdminDialog {
     function submit() {
         let value = barcodeInput.text.trim()
         if (busy || value === "" || (editing && value === targetCopy.barcode)) return
-        if (copies.some(c => c.barcode === value && (!editing || copyQuery.normalizeId(c.id) !== copyQuery.normalizeId(targetCopy.id)))) { formError = "该馆藏编号已存在"; return }
+        if (copies.some(c => c.barcode === value && (!editing || Validation.normalizeId(c.id) !== Validation.normalizeId(targetCopy.id)))) { formError = "该馆藏编号已存在"; return }
         submittedBarcode = value
         writeMethod = editing ? "PATCH" : "POST"
         formError = ""
@@ -106,11 +108,11 @@ AdminDialog {
                 return
             }
             let row = result.body ? result.body.data : null
-            if (dialog.writeMethod !== "DELETE" && (!row || copyQuery.normalizeId(row.id) === "" || copyQuery.normalizeId(row.book_id) !== dialog.bookId || row.barcode !== dialog.submittedBarcode || (dialog.writeMethod === "PATCH" && copyQuery.normalizeId(row.id) !== copyQuery.normalizeId(dialog.targetCopy.id)))) {
+            if (dialog.writeMethod !== "DELETE" && (!row || Validation.normalizeId(row.id) === "" || Validation.normalizeId(row.book_id) !== dialog.bookId || row.barcode !== dialog.submittedBarcode || (dialog.writeMethod === "PATCH" && Validation.normalizeId(row.id) !== Validation.normalizeId(dialog.targetCopy.id)))) {
                 dialog.changed = true; editor.close(); dialog.showError("服务器返回的编号与提交内容不一致，请核对最新馆藏"); dialog.loadCopies(); return
             }
             dialog.changed = true
-            dialog.confirmedCopyId = dialog.writeMethod === "DELETE" ? copyQuery.normalizeId(dialog.targetCopy.id) : copyQuery.normalizeId(row.id)
+            dialog.confirmedCopyId = dialog.writeMethod === "DELETE" ? Validation.normalizeId(dialog.targetCopy.id) : Validation.normalizeId(row.id)
             dialog.pendingSuccess = dialog.writeMethod === "PATCH" ? "馆藏编号修改成功" : dialog.writeMethod === "POST" ? "馆藏新增成功" : "馆藏已移除"
             editor.close(); retireDialog.close(); dialog.loadCopies()
         }
@@ -126,7 +128,6 @@ AdminDialog {
         AdminNotice { Layout.fillWidth: true; message: dialog.feedback; success: dialog.success; onDismissed: dialog.feedback = "" }
         Label { text: "正在加载馆藏…"; visible: dialog.loading }
         Label { Layout.fillWidth: true; text: dialog.queryError; color: "#c45656"; visible: text !== ""; wrapMode: Text.Wrap }
-        // 表头与数据行共用列宽；窄窗口可横向滚动。
         Flickable {
             id: copiesTable
             Layout.fillWidth: true; Layout.fillHeight: true
@@ -149,9 +150,24 @@ AdminDialog {
                     RowLayout {
                         anchors.fill: parent; anchors.leftMargin: copiesTable.leftInset; anchors.rightMargin: copiesTable.rightInset
                         spacing: copiesTable.columnGap
-                        Label { text: "馆藏编号"; font.bold: true; Layout.minimumWidth: copiesTable.codeWidth; Layout.preferredWidth: copiesTable.codeWidth; Layout.maximumWidth: copiesTable.codeWidth; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
-                        Label { text: "状态"; font.bold: true; Layout.minimumWidth: copiesTable.stateWidth; Layout.preferredWidth: copiesTable.stateWidth; Layout.maximumWidth: copiesTable.stateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
-                        Label { text: "操作"; font.bold: true; Layout.minimumWidth: copiesTable.actionWidth; Layout.preferredWidth: copiesTable.actionWidth; Layout.maximumWidth: copiesTable.actionWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                        AdminTableLabel {
+                            columnWidth: copiesTable.codeWidth
+                            text: "馆藏编号"
+                            font.bold: true
+                            horizontalAlignment: Text.AlignLeft
+                        }
+                        AdminTableLabel {
+                            columnWidth: copiesTable.stateWidth
+                            text: "状态"
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
+                        AdminTableLabel {
+                            columnWidth: copiesTable.actionWidth
+                            text: "操作"
+                            font.bold: true
+                            horizontalAlignment: Text.AlignHCenter
+                        }
                     }
                 }
                 ListView {
@@ -165,8 +181,19 @@ AdminDialog {
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: copiesTable.leftInset; anchors.rightMargin: copiesTable.rightInset
                             anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: copiesTable.columnGap
-                            Label { Layout.minimumWidth: copiesTable.codeWidth; Layout.preferredWidth: copiesTable.codeWidth; Layout.maximumWidth: copiesTable.codeWidth; text: row.modelData.barcode; horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; elide: Text.ElideRight }
-                            Label { Layout.minimumWidth: copiesTable.stateWidth; Layout.preferredWidth: copiesTable.stateWidth; Layout.maximumWidth: copiesTable.stateWidth; text: row.modelData.status === "available" ? "可借阅" : row.modelData.status === "borrowed" ? "已借出" : "已移除"; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; color: row.modelData.status === "available" ? "#27834b" : "#606266" }
+                            AdminTableLabel {
+                                columnWidth: copiesTable.codeWidth
+                                text: row.modelData.barcode
+                                horizontalAlignment: Text.AlignLeft
+                                textFormat: Text.PlainText
+                            }
+                            AdminTableLabel {
+                                columnWidth: copiesTable.stateWidth
+                                text: row.modelData.status === "available" ? "可借阅" : row.modelData.status === "borrowed" ? "已借出" : "已移除"
+                                horizontalAlignment: Text.AlignHCenter
+                                textFormat: Text.PlainText
+                                color: row.modelData.status === "available" ? "#27834b" : "#606266"
+                            }
                             Item { Layout.minimumWidth: copiesTable.actionWidth; Layout.preferredWidth: copiesTable.actionWidth; Layout.maximumWidth: copiesTable.actionWidth; Layout.fillHeight: true
                                 RowLayout { anchors.centerIn: parent; spacing: 6
                                     AdminButton { text: "修改编号"; enabled: !dialog.busy && row.modelData.status !== "retired"; onClicked: dialog.openEditor(row.modelData) }
@@ -180,11 +207,11 @@ AdminDialog {
             }
         }
         Label { text: "暂无馆藏"; visible: !dialog.loading && dialog.queryError === "" && dialog.copies.length === 0 }
-        RowLayout {
+        AdminPagination {
             enabled: !dialog.busy && dialog.queryError === ""
-            AdminButton { text: "上一页"; enabled: dialog.currentPage > 1; onClicked: dialog.currentPage-- }
-            Label { text: dialog.totalPages ? dialog.currentPage + " / " + dialog.totalPages : "0 / 0" }
-            AdminButton { text: "下一页"; enabled: dialog.currentPage < dialog.totalPages; onClicked: dialog.currentPage++ }
+            currentPage: dialog.currentPage
+            totalPages: dialog.totalPages
+            onPageRequested: function(pageNumber) { dialog.currentPage = pageNumber }
         }
     }
     footer: DialogButtonBox {

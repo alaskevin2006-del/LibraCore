@@ -3,8 +3,9 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
+import "AdminValidation.js" as Validation
 
-// 管理首页：只统计真实分页数据；不能确认完整性时不显示图表。
+// 数量卡片读取总条数，图表需要各页的明细。
 Page {
     id: page
     signal sectionRequested(string section)
@@ -20,7 +21,6 @@ Page {
     property string readerRequest: ""
     property string loanRequest: ""
     property bool scanningBooks: false
-    property bool bookComplete: false
     property int bookPage: 1
     property int loanPage: 1
     property int bookTotal: -1
@@ -42,31 +42,6 @@ Page {
         return result.message || "未取得有效数据"
     }
 
-    // 检查分页字段，避免只统计第一页或把错误响应当成零条记录。
-    function validMeta(meta, expectedPage) {
-        if (!meta) return false
-        return Number.isSafeInteger(meta.total) && meta.total >= 0
-               && Number.isInteger(meta.page) && meta.page === expectedPage
-               && Number.isInteger(meta.page_size) && meta.page_size >= 1 && meta.page_size <= 100
-               && Number.isInteger(meta.total_pages)
-               && (meta.total === 0 ? (meta.total_pages === 0 || meta.total_pages === 1)
-                   : meta.total_pages === Math.ceil(meta.total / meta.page_size))
-    }
-
-    function validPage(rows, meta, expectedPage) {
-        if (!validMeta(meta, expectedPage) || !rows || typeof rows === "string"
-                || !Number.isInteger(rows.length)) return false
-        let remaining = Math.max(0, meta.total - (expectedPage - 1) * meta.page_size)
-        return rows.length === Math.min(meta.page_size, remaining)
-    }
-
-    function validId(value) {
-        if (typeof value === "string" && /^[1-9][0-9]*$/.test(value)) return value
-        if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value)
-        return ""
-    }
-
-    // 对服务器实际返回的记录分组；数组比对象键更直观。
     function addCount(groups, key, label) {
         for (let i = 0; i < groups.length; i++) {
             if (groups[i].key === key) {
@@ -82,7 +57,6 @@ Page {
         bookCount = readerCount = loanCount = "—"
         bookMessage = readerMessage = loanMessage = "正在查询"
         categoryMessage = loanChartMessage = "正在读取分页数据…"
-        bookComplete = false
         bookRows = []
         loanRows = []
         categoryData = []
@@ -99,14 +73,12 @@ Page {
 
     function failBooks(message) {
         scanningBooks = false
-        bookComplete = false
         bookRows = []
         categoryData = []
         bookMessage = message
         categoryMessage = "统计未完成：" + message
     }
 
-    // 图书分页使用 dhw 的 BookService，避免另写网络模块。
     BookService {
         id: booksApi
         onBooksReceived: function(books, meta) { page.acceptBooks(books, meta) }
@@ -116,7 +88,7 @@ Page {
         }
     }
 
-    // 下一页放到独立事件中，避免在 BookService 的回调内部重入。
+    // 等当前这页处理完，再发起下一页查询。
     Timer {
         id: nextBookPage
         interval: 1
@@ -127,7 +99,7 @@ Page {
 
     function acceptBooks(books, meta) {
         if (!scanningBooks) return
-        if (!validPage(books, meta, bookPage)) {
+        if (!Validation.validPage(books, meta, bookPage)) {
             failBooks("图书分页字段或条数不一致")
             return
         }
@@ -136,7 +108,6 @@ Page {
             bookPageSize = meta.page_size
             bookCount = String(bookTotal)
         }
-        // 小组项目的客户端保护上限，不把过大的部分数据称为完整统计。
         if (meta.total !== bookTotal || meta.page_size !== bookPageSize || bookTotal > 10000) {
             failBooks("分页数据发生变化或超过 10000 条，请使用后端统计接口")
             return
@@ -158,13 +129,13 @@ Page {
         let seen = new Set()
         let missingId = false
         for (let row of rows) {
-            let id = validId(row.id)
+            let id = Validation.normalizeId(row.id)
             if (id === "") missingId = true
             else if (seen.has(id)) {
                 failBooks("分页出现重复书目 ID，请刷新重试")
                 return
             } else seen.add(id)
-            // 分类未返回与明确未分类不是同一件事。
+            // 把缺少分类字段和已明确未分类的书分开计数。
             let category = row.category
             if (category === undefined || (category !== null && typeof category !== "string"))
                 addCount(groups, "missing", "分类字段缺失")
@@ -174,14 +145,13 @@ Page {
         }
         groups.sort(function(a,b) { return b.value - a.value })
         categoryData = groups
-        bookComplete = true
         scanningBooks = false
         bookMessage = "当前查询范围内的书目总数"
         categoryMessage = bookTotal === 0 ? "暂无图书" : "已读取全部 " + bookTotal + " 条书目"
         if (missingId && bookTotal > 0) categoryMessage += "；部分 ID 缺失，无法核验唯一性"
     }
 
-    // 借阅按书目统计：只使用真实响应中的 book_id，不以书名或 copy_id 猜测。
+    // 排行按书目编号计数，同名书也能分别统计。
     function requestLoans() {
         loanRequest = ApiClient.request("GET", "/api/v1/loans",
                                         { page: loanPage, page_size: 100 }, null, true)
@@ -195,7 +165,7 @@ Page {
             return
         }
         let body = result.body
-        if (!body || !validPage(body.data, body.meta, loanPage)) {
+        if (!body || !Validation.validPage(body.data, body.meta, loanPage)) {
             loanMessage = loanChartMessage = "借阅分页响应不一致，待联调"
             return
         }
@@ -214,12 +184,12 @@ Page {
         let rows = loanRows.slice()
         for (let i = 0; i < body.data.length; i++) {
             let row = body.data[i]
-            if (!row || validId(row.book_id) === "") {
+            if (!row || Validation.normalizeId(row.book_id) === "") {
                 loanChartMessage = "借阅响应缺少 book_id，累计借阅次数待联调"
                 loanRows = []
                 return
             }
-            if (validId(row.id) === "") {
+            if (Validation.normalizeId(row.id) === "") {
                 loanChartMessage = "借阅响应缺少有效记录 ID，待联调"
                 loanRows = []
                 return
@@ -240,13 +210,13 @@ Page {
         let groups = []
         let seen = new Set()
         for (let row of rows) {
-            let id = validId(row.id)
+            let id = Validation.normalizeId(row.id)
             if (seen.has(id)) {
                 loanChartMessage = "分页出现重复借阅记录，请刷新"
                 return
             }
             seen.add(id)
-            let bookId = validId(row.book_id)
+            let bookId = Validation.normalizeId(row.book_id)
             let title = typeof row.title === "string" && row.title !== "" ? row.title : "书目 " + bookId
             addCount(groups, bookId, title)
         }
@@ -261,7 +231,7 @@ Page {
             if (page.readerRequest !== "" && id === page.readerRequest) {
                 page.readerRequest = ""
                 if (result.ok && result.status === 200 && result.body
-                        && page.validMeta(result.body.meta, 1)) {
+                        && Validation.validPageMeta(result.body.meta, 1)) {
                     page.readerCount = String(result.body.meta.total)
                     page.readerMessage = "读者记录总数"
                 } else page.readerMessage = page.errorText(result)

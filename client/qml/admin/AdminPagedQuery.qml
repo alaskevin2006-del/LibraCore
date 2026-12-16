@@ -1,7 +1,8 @@
 import QtQuick
 import LibraCore.Network 1.0
+import "AdminValidation.js" as Validation
 
-// 公共完整分页查询：只在所有页通过校验后交付数据。
+// 所有页读完并核对条数后，才把整份列表交给页面。
 Item {
     id: query
     visible: false
@@ -16,11 +17,6 @@ Item {
     property var seen: new Set()
     signal completed(var rows)
     signal failed(string message)
-    function normalizeId(value) {
-        if (typeof value === "string" && /^[1-9][0-9]*$/.test(value)) return value
-        if (typeof value === "number" && Number.isSafeInteger(value) && value > 0) return String(value)
-        return ""
-    }
     function errorText(result) {
         if (result.status === 401) return "登录已失效，请重新登录"
         if (result.status === 403) return "当前账号没有操作权限"
@@ -57,11 +53,7 @@ Item {
             let body = result.body
             let m = body ? body.meta : null
             let rows = body ? body.data : null
-            if (!m || !rows || typeof rows === "string" || !Number.isSafeInteger(rows.length)
-                    || m.page !== query.nextPage || !Number.isSafeInteger(m.total) || m.total < 0
-                    || !Number.isInteger(m.page_size) || m.page_size < 1 || m.page_size > 100
-                    || !Number.isInteger(m.total_pages) || (m.total === 0 ? m.total_pages !== 0 && m.total_pages !== 1 : m.total_pages !== Math.ceil(m.total / m.page_size))
-                    || rows.length !== Math.min(m.page_size, Math.max(0, m.total - (m.page - 1) * m.page_size))) {
+            if (!Validation.validPage(rows, m, query.nextPage)) {
                 query.fail("列表数据不完整，请刷新重试"); return
             }
             if (query.nextPage === 1) { query.expectedTotal = m.total; query.expectedSize = m.page_size }
@@ -69,7 +61,7 @@ Item {
                 query.fail("数据超过 10000 条或查询期间发生变化，请缩小查询范围或刷新"); return
             }
             for (let row of rows) {
-                let key = row ? query.normalizeId(row.id) : ""
+                let key = row ? Validation.normalizeId(row.id) : ""
                 if (key === "" || query.seen.has(key)) { query.fail("记录编号缺失或重复，请刷新重试"); return }
                 query.seen.add(key)
                 query.collected.push(row)

@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 管理员通用弹窗外观：业务内容、按钮及提交逻辑由调用页面提供。
+// 统一弹窗外观，页面可以放自己的表单和按钮。
 Dialog {
     id: control
     modal: true
@@ -32,7 +32,6 @@ Dialog {
         bottomPadding: 8
         background: Rectangle { color: "transparent" }
     }
-    // 使用默认确认/取消的页面仍沿用 Dialog 原有信号。
     footer: DialogButtonBox {
         visible: count > 0
         alignment: Qt.AlignRight

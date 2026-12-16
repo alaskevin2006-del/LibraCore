@@ -1,9 +1,10 @@
 import QtQuick
 import QtQuick.Dialogs
 import LibraCore.Network 1.0
+import "AdminValidation.js" as Validation
 import client
 
-// 导出全馆图书清单，复用 BookService；不是仅导出当前页。
+// 从第一页收集书目，全部查完后再保存 CSV。
 Item {
     id: exporter
     visible: false
@@ -19,17 +20,20 @@ Item {
     function fail(message) { busy = false; rows = []; finished("导出失败：" + message, false) }
     function csvCell(value) {
         let text = value === undefined || value === null ? "" : String(value)
-        // 避免表格软件把文字识别成公式。
+        // 给可能被当成公式的内容加文字前缀。
         if (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text)) text = "'" + text
         return '"' + text.replace(/"/g, '""') + '"'
     }
     function acceptBooks(books, m) {
         if (!busy) return
-        if (!m || m.page !== currentPage || !Number.isSafeInteger(m.total) || m.total < 0 || m.total > 10000 || !Number.isInteger(m.page_size) || m.page_size < 1 || m.page_size > 100 || !Number.isInteger(m.total_pages) || (m.total === 0 ? m.total_pages !== 0 && m.total_pages !== 1 : m.total_pages !== Math.ceil(m.total / m.page_size)) || books.length !== Math.min(m.page_size, Math.max(0,m.total-(m.page-1)*m.page_size))) { fail("图书分页不完整或超出导出上限"); return }
+        if (!Validation.validPage(books, m, currentPage) || m.total > 10000) {
+            fail("图书分页不完整或超出导出上限")
+            return
+        }
         if (currentPage === 1) { total = m.total; pageSize = m.page_size }
         if (total !== m.total || pageSize !== m.page_size) { fail("查询期间图书数量变化，请重试"); return }
         for (let row of books) {
-            let id = typeof row.id === "string" && /^[1-9][0-9]*$/.test(row.id) ? row.id : Number.isSafeInteger(row.id) && row.id > 0 ? String(row.id) : ""
+            const id = Validation.normalizeId(row.id)
             if (!id || ids.has(id)) { fail("书目编号缺失或重复，无法确认完整清单"); return }
             ids.add(id); rows.push(row)
         }

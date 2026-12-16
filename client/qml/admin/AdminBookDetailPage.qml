@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// 图书详情只负责展示及发出操作信号，不重复编写网络请求。
+// 展示书目资料，把编辑、馆藏等点击交回图书管理页。
 Page {
     id: detail
     property var book: ({})
@@ -27,7 +27,6 @@ Page {
 
     function resetScroll() { detailScroll.contentY = 0 }
 
-    // 缺少字段时提示未提供，不把未知库存当作 0。
     function valueText(value, fallback) {
         return value === undefined || value === null || String(value).trim() === ""
                 ? fallback : String(value)
@@ -41,7 +40,7 @@ Page {
         return "状态未知"
     }
     function publicationText() {
-        // 旧列表可能只提供年份：仅用于显示，不把年份猜成完整日期。
+        // 接口只给年份时，详情就只显示年份。
         return valueText(book.published_on,
                          valueText(book.published_year, valueText(book.publish_year, "未提供")))
     }
@@ -79,7 +78,6 @@ Page {
                 }
             }
 
-            // 上方白色面板：封面及书目基本信息。
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: infoLayout.implicitHeight + 48
@@ -107,7 +105,7 @@ Page {
                             id: coverImage
                             anchors.fill: parent
                             anchors.margins: 4
-                            // 旧契约没有封面字段。仅使用实际返回的 HTTPS 地址。
+                            // 接口给出 HTTPS 封面地址时才载入图片。
                             source: typeof detail.book.cover_url === "string"
                                     && /^https:\/\//i.test(detail.book.cover_url)
                                     ? detail.book.cover_url : ""
@@ -212,7 +210,6 @@ Page {
                 }
             }
 
-            // 下方简介面板随正文高度增长，长简介可以滚动阅读。
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: introLayout.implicitHeight + 48

@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// 统计图公共组件：输入真实统计数组 [{label, value}]，不自行制造数据。
+// 使用页面传入的名称和数量画图，统计在页面完成。
 Rectangle {
     id: chart
     property string chartTitle: ""
@@ -15,7 +15,7 @@ Rectangle {
     color: "white"
     border.color: "#ebeef5"
 
-    // 饼图最多显示八个扇区，其余真实分类合并为其他。
+    // 超过八组时，保留前七组，剩下的合成“其他分类”。
     readonly property var displayed: {
         if (!pie || series.length <= 8) return series
         let rows = series.slice(0, 7)
@@ -100,7 +100,6 @@ Rectangle {
                 }
             }
         }
-        // 柱状图：用真实数据决定柱高，书名显示在柱子下方。
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true

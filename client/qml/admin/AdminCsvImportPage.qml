@@ -4,9 +4,10 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import LibraCore.Network 1.0
+import "AdminValidation.js" as Validation
 import client
 
-// CSV 导入：先完整校验，再依次调用已约定的书目新增接口。
+// 先检查整个文件，管理员确认后再逐条新增书目。
 Page {
     id: page
     signal backRequested()
@@ -27,8 +28,7 @@ Page {
     AdminCsvReader { id: reader }
     AdminCsvWriter { id: writer }
 
-    // 支持逗号、双引号转义、引号内换行、CRLF 和 LF。
-    // 解析失败立即停止，避免错误地拆分字段。
+    // 引号里的逗号和换行属于当前这列，不能用它们拆开数据。
     function parseCsv(text) {
         let records = []
         let record = []
@@ -66,7 +66,7 @@ Page {
         return records
     }
 
-    // 按 OpenAPI BookCreate 检查字段。只允许新增书目，不导入 ID 或库存。
+    // 把表头换成新增请求用的字段名，再检查每行内容。
     function validateCsv(records) {
         if (records.length === 0) throw new Error("文件为空")
         let header = records[0].map(function(s) {
@@ -98,12 +98,8 @@ Page {
                 if (value !== "" || key === "title" || key === "author") body[key] = value
             }
             if (!body.title || !body.author) throw new Error(prefix + "书名和作者不能为空")
-            if (body.published_on) {
-                let date = body.published_on
-                let parsed = new Date(date + "T00:00:00Z")
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000") || isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date)
-                    throw new Error(prefix + "出版日期必须是有效的 YYYY-MM-DD")
-            }
+            if (body.published_on && Validation.publicationDateError(body.published_on) !== "")
+                throw new Error(prefix + "出版日期必须是有效的 YYYY-MM-DD")
             if (body.isbn) {
                 if (isbns.has(body.isbn)) throw new Error(prefix + "文件内 ISBN 重复")
                 isbns.add(body.isbn)
@@ -160,9 +156,7 @@ Page {
     function validCreated(result) {
         let book = result.body ? result.body.data : null
         if (!result.ok || result.status !== 201 || !book) return false
-        let id = book.id
-        let valid = (typeof id === "string" && /^[1-9][0-9]*$/.test(id)) || (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
-        return valid && book.title === rows[nextIndex].body.title && book.author === rows[nextIndex].body.author
+        return Validation.normalizeId(book.id) !== "" && book.title === rows[nextIndex].body.title && book.author === rows[nextIndex].body.author
     }
 
     Connections {
@@ -177,7 +171,7 @@ Page {
                 page.submitNext()
                 return
             }
-            // 网络/JSON/5xx/异常成功响应可能已经写入，绝不自动重试。
+            // 回复出错时书目可能已经写入，先停下来让管理员核对。
             let uncertain = result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)
             let detail = result.code === "DUPLICATE_RESOURCE" ? "ISBN 或其他唯一信息重复" : result.status === 401 ? "需要管理员登录" : result.status === 403 ? "没有管理员权限" : (result.status === 404 || result.status === 405) ? "暂时无法新增图书，请联系系统管理员" : (result.message || "响应未确认")
             page.setRowState(page.nextIndex, uncertain ? "结果未确认" : "导入失败")
@@ -204,7 +198,6 @@ Page {
             page.message = error === "" ? "空白模板已保存" : error
         }
     }
-    // 点击预览行可以核对全部字段，而不只是书名和 ISBN。
     AdminDialog {
         id: previewDialog
         parent: Overlay.overlay

@@ -58,7 +58,11 @@ qt_add_qml_module(appclient
         qml/admin/AdminPagedQuery.qml
         qml/admin/AdminBookExport.qml
         qml/admin/AdminBookDetailPage.qml
+        qml/admin/AdminBookEditor.qml
         qml/admin/AdminDialog.qml
+        qml/admin/AdminPagination.qml
+        qml/admin/AdminTableLabel.qml
+        qml/admin/AdminValidation.js
         qml/admin/BookCopiesDialog.qml
         qml/admin/AdminReadersPage.qml # 注册读者管理页面并打包到客户端资源。
         qml/admin/AdminLoansPage.qml

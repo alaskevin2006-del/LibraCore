@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 管理端通用按钮：普通与主要操作两种样式
 Button {
     id: control
     property bool primaryAction: false

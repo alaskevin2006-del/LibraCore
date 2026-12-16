@@ -4,10 +4,8 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
 
-// 导航与页面容器，继续复用已扩展的 ReaderNavigation
 Page {
     id: adminHome
-    // 通知主窗口退出登录
     signal logoutRequested()
     property string currentSection: "home"
     readonly property var activePage: pageLoader.item
@@ -42,7 +40,6 @@ Page {
                 { key: "loans", label: "借阅管理" }
             ]
             onPageRequested: function(section) { adminHome.openPage(section) }
-            // 处理退出登录请求
             onAccountRequested: function(action) {
                 if (action === "logout" && !adminHome.childSaving) {
                     adminHome.logoutRequested()

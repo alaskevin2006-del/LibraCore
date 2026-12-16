@@ -3,11 +3,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import LibraCore.Network 1.0
+import "AdminValidation.js" as Validation
 
 Page {
     id: page
-    // 兼容旧版 AdminHome 的信号连接；借阅业务统一由借阅管理负责。
-    signal loansRequested(string readerId)
     property var readers: []
     property var selectedReader: null
     property bool editing: false
@@ -31,7 +30,7 @@ Page {
         return match && (stateBox.currentIndex === 0 || r.is_active === (stateBox.currentIndex === 1))
     })
     readonly property int totalPages: Math.ceil(filteredReaders.length / 20)
-    // 点击搜索或按回车才应用输入内容；搜索不改变服务器数据。
+    // 只筛选手头的读者名单，搜索时不用再发请求。
     function searchReaders() {
         if (busy) return
         keyword = search.text.trim()
@@ -83,9 +82,9 @@ Page {
         if (busy) return
         writeMethod = method; formError = ""; feedback = ""
         statusAction = statusDialog.opened
-        // 不把密码保存在待核验的快照中。
+        // 新增后只核对账号和姓名，口令不留在核对数据里。
         submittedBody = method === "POST" ? {username:body.username, display_name:body.display_name} : body
-        writeId = ApiClient.request(method, method === "POST" ? "/api/v1/readers" : "/api/v1/readers/" + readerQuery.normalizeId(selectedReader.id), {}, body, true)
+        writeId = ApiClient.request(method, method === "POST" ? "/api/v1/readers" : "/api/v1/readers/" + Validation.normalizeId(selectedReader.id), {}, body, true)
     }
     Connections {
         target: ApiClient
@@ -101,7 +100,7 @@ Page {
                 return
             }
             let row = result.body ? result.body.data : null
-            if (page.writeMethod !== "DELETE" && (!row || !readerQuery.normalizeId(row.id) || (page.writeMethod === "PATCH" && readerQuery.normalizeId(row.id) !== readerQuery.normalizeId(page.selectedReader.id)) || !Object.keys(page.submittedBody).every(k => (row[k] ?? null) === page.submittedBody[k]))) {
+            if (page.writeMethod !== "DELETE" && (!row || !Validation.normalizeId(row.id) || (page.writeMethod === "PATCH" && Validation.normalizeId(row.id) !== Validation.normalizeId(page.selectedReader.id)) || !Object.keys(page.submittedBody).every(k => (row[k] ?? null) === page.submittedBody[k]))) {
                 editor.close(); statusDialog.close(); page.success = false; page.feedback = "服务器返回的资料未能确认修改，请核对最新记录"; page.loadReaders(); return
             }
             page.pendingSuccess = page.writeMethod === "DELETE" ? "账号已停用" : page.statusAction ? "账号已恢复" : page.writeMethod === "POST" ? "读者新增成功" : "资料修改成功"
@@ -111,7 +110,6 @@ Page {
     Component.onCompleted: loadReaders()
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 20; spacing: 10
-        // 固定标题与搜索区高度，避免查询状态变化时控件上下移动。
         Label {
             text: "读者管理"; font.pixelSize: 24; font.bold: true
             Layout.fillWidth: true
@@ -142,12 +140,10 @@ Page {
             AdminButton { text: "刷新"; Layout.fillHeight: true; enabled: !page.busy; onClicked: page.loadReaders() }
             Item { Layout.fillWidth: true }
         }
-        // 固定表格区域：加载、错误、空结果只改变区域内的文字，不改变布局。
         Item {
             Layout.fillWidth: true; Layout.fillHeight: true
             Layout.minimumHeight: 0
             clip: true
-            // 表头与数据行共用列宽；窄窗口可横向滚动。
             Flickable {
                 id: readersTable
                 anchors.fill: parent
@@ -172,15 +168,34 @@ Page {
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: readersTable.leftInset; anchors.rightMargin: readersTable.rightInset
                             spacing: readersTable.columnGap
-                            Label { text: "姓名 / 账号"; font.bold: true; Layout.minimumWidth: readersTable.nameWidth; Layout.preferredWidth: readersTable.nameWidth; Layout.maximumWidth: readersTable.nameWidth; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
-                            Label { text: "邮箱 / 开户时间"; font.bold: true; Layout.minimumWidth: readersTable.emailWidth; Layout.preferredWidth: readersTable.emailWidth; Layout.maximumWidth: readersTable.emailWidth; horizontalAlignment: Text.AlignLeft; elide: Text.ElideRight }
-                            Label { text: "状态"; font.bold: true; Layout.minimumWidth: readersTable.stateWidth; Layout.preferredWidth: readersTable.stateWidth; Layout.maximumWidth: readersTable.stateWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
-                            Label { text: "操作"; font.bold: true; Layout.minimumWidth: readersTable.actionWidth; Layout.preferredWidth: readersTable.actionWidth; Layout.maximumWidth: readersTable.actionWidth; horizontalAlignment: Text.AlignHCenter; elide: Text.ElideRight }
+                            AdminTableLabel {
+                                columnWidth: readersTable.nameWidth
+                                text: "姓名 / 账号"
+                                font.bold: true
+                                horizontalAlignment: Text.AlignLeft
+                            }
+                            AdminTableLabel {
+                                columnWidth: readersTable.emailWidth
+                                text: "邮箱 / 开户时间"
+                                font.bold: true
+                                horizontalAlignment: Text.AlignLeft
+                            }
+                            AdminTableLabel {
+                                columnWidth: readersTable.stateWidth
+                                text: "状态"
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                            }
+                            AdminTableLabel {
+                                columnWidth: readersTable.actionWidth
+                                text: "操作"
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                            }
                         }
                     }
                     ListView {
                         Layout.fillWidth: true; Layout.fillHeight: true; clip: true; spacing: 4
-                        // 列表视口始终保留，只在数据就绪后显示记录。
                         model: page.ready && !page.loading ? page.filteredReaders.slice((page.currentPage-1)*20, page.currentPage*20) : []
                         delegate: Rectangle {
                             id: row
@@ -197,7 +212,13 @@ Page {
                                     Label { Layout.fillWidth: true; text: row.modelData.email || "未填写"; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
                                     Label { Layout.fillWidth: true; text: page.formatTime(row.modelData.created_at); font.pixelSize: 12; elide: Text.ElideRight }
                                 }
-                                Label { Layout.minimumWidth: readersTable.stateWidth; Layout.preferredWidth: readersTable.stateWidth; Layout.maximumWidth: readersTable.stateWidth; text: row.modelData.is_active ? "正常" : "已停用"; horizontalAlignment: Text.AlignHCenter; textFormat: Text.PlainText; elide: Text.ElideRight; color: row.modelData.is_active ? "#27834b" : "#909399" }
+                                AdminTableLabel {
+                                    columnWidth: readersTable.stateWidth
+                                    text: row.modelData.is_active ? "正常" : "已停用"
+                                    horizontalAlignment: Text.AlignHCenter
+                                    textFormat: Text.PlainText
+                                    color: row.modelData.is_active ? "#27834b" : "#909399"
+                                }
                                 Item { Layout.minimumWidth: readersTable.actionWidth; Layout.preferredWidth: readersTable.actionWidth; Layout.maximumWidth: readersTable.actionWidth; Layout.fillHeight: true
                                     RowLayout { anchors.centerIn: parent; spacing: 6
                                         AdminButton { text: "编辑"; enabled: !page.busy; onClicked: page.openEditor(row.modelData) }
@@ -223,17 +244,17 @@ Page {
                 color: page.queryError !== "" ? "#c45656" : "#909399"
             }
         }
-        // 分页和反馈共用固定底栏；提示出现或消失不挤动表头及列表。
         RowLayout {
             Layout.fillWidth: true
             Layout.minimumHeight: 64; Layout.preferredHeight: 64; Layout.maximumHeight: 64
             spacing: 12
-            RowLayout {
+            AdminPagination {
                 enabled: page.ready && !page.busy
-                AdminButton { text: "上一页"; enabled: page.currentPage > 1; onClicked: page.currentPage-- }
-                Label { text: page.ready ? page.totalPages ? page.currentPage + " / " + page.totalPages : "0 / 0" : "—" }
-                AdminButton { text: "下一页"; enabled: page.currentPage < page.totalPages; onClicked: page.currentPage++ }
-                Label { text: page.ready ? "共 " + page.filteredReaders.length + " 位读者" : "" }
+                currentPage: page.currentPage
+                totalPages: page.totalPages
+                ready: page.ready
+                summary: page.ready ? "共 " + page.filteredReaders.length + " 位读者" : ""
+                onPageRequested: function(pageNumber) { page.currentPage = pageNumber }
             }
             ScrollView {
                 id: statusScroll
