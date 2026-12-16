@@ -76,7 +76,7 @@ Page {
         queryError = ""
         listWarning = ""
         bookModel.clear()
-        booksApi.search(keyword, pageNumber, 20)
+        booksApi.search(keyword, pageNumber, 20, categoryFilter.text)
     }
 
     function searchBooks() {
@@ -322,7 +322,18 @@ Page {
                 maximumLength: 100
                 onAccepted: page.searchBooks()
             }
+            TextField {
+                id: categoryFilter
+                placeholderText: "分类（精确匹配）"
+                maximumLength: 100
+                Layout.preferredWidth: 160
+                onAccepted: page.searchBooks()
+            }
             AdminButton { text: "搜索"; primaryAction: true; onClicked: page.searchBooks() }
+            AdminButton {
+                text: "重置"
+                onClicked: { searchInput.text = ""; categoryFilter.text = ""; page.searchBooks() }
+            }
         }
         Flow {
             Layout.fillWidth: true

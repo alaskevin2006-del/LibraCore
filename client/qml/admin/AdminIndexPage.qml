@@ -68,7 +68,7 @@ Page {
         booksApi.search("", 1, 100)
         readerRequest = ApiClient.request("GET", "/api/v1/readers",
                                           { page: 1, page_size: 1 }, null, true)
-        requestLoans()
+        loanRequest = ApiClient.request("GET", "/api/v1/stats", {}, null, true)
     }
 
     function failBooks(message) {
@@ -151,78 +151,22 @@ Page {
         if (missingId && bookTotal > 0) categoryMessage += "；部分 ID 缺失，无法核验唯一性"
     }
 
-    // 排行按书目编号计数，同名书也能分别统计。
-    function requestLoans() {
-        loanRequest = ApiClient.request("GET", "/api/v1/loans",
-                                        { page: loanPage, page_size: 100 }, null, true)
-    }
-
-    function acceptLoans(result) {
-        if (!result.ok || result.status !== 200) {
-            loanMessage = errorText(result)
-            loanChartMessage = loanMessage
-            loanRows = []
+    // 统计口径由后端统一；书目分页仍用于分类分布与 CSV 导出。
+    function acceptStats(result) {
+        let data = result.body && result.body.data
+        if (!result.ok || result.status !== 200 || !data
+                || !Number.isSafeInteger(data.total) || data.total < 0
+                || !Array.isArray(data.popular_books)
+                || data.popular_books.some(row => !row || typeof row.title !== "string"
+                    || !Number.isSafeInteger(row.count) || row.count < 0)) {
+            loanMessage = loanChartMessage = result.ok ? "统计响应格式错误" : errorText(result)
+            loanData = []
             return
         }
-        let body = result.body
-        if (!body || !Validation.validPage(body.data, body.meta, loanPage)) {
-            loanMessage = loanChartMessage = "借阅分页响应不一致，待联调"
-            return
-        }
-        let meta = body.meta
-        if (loanPage === 1) {
-            loanTotal = meta.total
-            loanPageSize = meta.page_size
-            loanCount = String(loanTotal)
-            loanMessage = "借阅记录总数"
-        }
-        if (meta.total !== loanTotal || meta.page_size !== loanPageSize || loanTotal > 10000) {
-            loanChartMessage = "分页发生变化或超过 10000 条，需后端统计接口"
-            loanRows = []
-            return
-        }
-        let rows = loanRows.slice()
-        for (let i = 0; i < body.data.length; i++) {
-            let row = body.data[i]
-            if (!row || Validation.normalizeId(row.book_id) === "") {
-                loanChartMessage = "借阅响应缺少 book_id，累计借阅次数待联调"
-                loanRows = []
-                return
-            }
-            if (Validation.normalizeId(row.id) === "") {
-                loanChartMessage = "借阅响应缺少有效记录 ID，待联调"
-                loanRows = []
-                return
-            }
-            rows.push(row)
-        }
-        loanRows = rows
-        if (loanPage < meta.total_pages) {
-            loanChartMessage = "已读取 " + rows.length + " / " + loanTotal + " 条"
-            loanPage++
-            requestLoans()
-            return
-        }
-        if (rows.length !== loanTotal) {
-            loanChartMessage = "借阅记录不完整，待联调"
-            return
-        }
-        let groups = []
-        let seen = new Set()
-        for (let row of rows) {
-            let id = Validation.normalizeId(row.id)
-            if (seen.has(id)) {
-                loanChartMessage = "分页出现重复借阅记录，请刷新"
-                return
-            }
-            seen.add(id)
-            let bookId = Validation.normalizeId(row.book_id)
-            let title = typeof row.title === "string" && row.title !== "" ? row.title : "书目 " + bookId
-            addCount(groups, bookId, title)
-        }
-        groups.sort(function(a,b) { return b.value - a.value })
-        loanData = groups.slice(0, 8)
-        loanChartMessage = loanTotal === 0 ? "暂无借阅记录" : "按书目统计累计借阅次数（前 " + loanData.length + " 项）"
+        loanCount = String(data.total)
+        loanMessage = "借阅记录总数（服务端统计）"
+        loanData = data.popular_books.map(row => ({ key: String(row.id), label: row.title, value: row.count }))
+        loanChartMessage = data.total === 0 ? "暂无借阅记录" : "服务端累计借阅排名（前 " + loanData.length + " 项）"
     }
 
     Connections {
@@ -239,7 +183,7 @@ Page {
             }
             if (page.loanRequest !== "" && id === page.loanRequest) {
                 page.loanRequest = ""
-                page.acceptLoans(result)
+                page.acceptStats(result)
             }
         }
     }
