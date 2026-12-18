@@ -48,7 +48,6 @@ qt_add_qml_module(appclient
         qml/admin/CsvIn.qml
         qml/admin/AdminButton.qml
         qml/admin/AdminField.qml
-        qml/admin/AdminChart.qml
         qml/components/BookSearchBar.qml
         qml/components/BookListView.qml
         qml/components/BookCard.qml

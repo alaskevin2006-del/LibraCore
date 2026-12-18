@@ -143,16 +143,29 @@ Page {
             Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
             verticalAlignment: Text.AlignVCenter
         }
-        FindBar {
+        RowLayout {
             Layout.fillWidth: true; enabled: !page.busy
             Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
-            placeholderText: "搜索读者姓名或账号"
-            onSearchRequested: function(keyword) { page.find_readers(keyword) }
+            FindBar {
+                id: reader_find
+                Layout.fillWidth: true; Layout.fillHeight: true
+                placeholderText: "搜索读者姓名或账号"
+                onSearchRequested: function(keyword) { page.find_readers(keyword) }
 
-            ComboBox {
-                id: state_box; model: ["全部状态","正常","已停用"]
-                Layout.preferredWidth: 140; Layout.fillHeight: true
-                onActivated: reader_list.positionViewAtBeginning()
+                ComboBox {
+                    id: state_box; model: ["全部状态","正常","已停用"]
+                    Layout.preferredWidth: 140; Layout.fillHeight: true
+                    onActivated: reader_list.positionViewAtBeginning()
+                }
+            }
+            AdminButton {
+                text: "重置"
+                Layout.fillHeight: true
+                onClicked: {
+                    reader_find.keyword = ""
+                    state_box.currentIndex = 0
+                    reader_find.submitSearch()
+                }
             }
         }
         RowLayout {

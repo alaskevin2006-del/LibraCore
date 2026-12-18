@@ -143,16 +143,29 @@ Page {
             Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
             verticalAlignment: Text.AlignVCenter
         }
-        FindBar {
+        RowLayout {
             Layout.fillWidth: true; enabled: !page.busy
             Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
-            placeholderText: "搜索读者姓名或账号"
-            onSearchRequested: function(keyword) { page.find_readers(keyword) }
+            FindBar {
+                id: loan_find
+                Layout.fillWidth: true; Layout.fillHeight: true
+                placeholderText: "搜索读者姓名或账号"
+                onSearchRequested: function(keyword) { page.find_readers(keyword) }
 
-            ComboBox {
-                id: status_box; model: ["全部状态", "借阅中", "已逾期", "已归还"]
-                Layout.preferredWidth: 140; Layout.fillHeight: true
-                onActivated: loan_list.positionViewAtBeginning()
+                ComboBox {
+                    id: status_box; model: ["全部状态", "借阅中", "已逾期", "已归还"]
+                    Layout.preferredWidth: 140; Layout.fillHeight: true
+                    onActivated: loan_list.positionViewAtBeginning()
+                }
+            }
+            AdminButton {
+                text: "重置"
+                Layout.fillHeight: true
+                onClicked: {
+                    loan_find.keyword = ""
+                    status_box.currentIndex = 0
+                    loan_find.submitSearch()
+                }
             }
         }
         RowLayout {

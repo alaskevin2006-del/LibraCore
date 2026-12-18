@@ -35,16 +35,6 @@ Page { // 首页页面
         return result.message || "未取得有效数据"
     }
 
-    function add_count(groups, key, label) { // 按分类计数
-        for (let i = 0; i < groups.length; i++) {
-            if (groups[i].key === key) {
-                groups[i].value++
-                return
-            }
-        }
-        groups.push({ key: key, label: label, value: 1 }) // 未找到则新建分类
-    }
-
     function reload_data() { // 刷新数据
         if (loading) return
         book_count = "—"
@@ -99,32 +89,52 @@ Page { // 首页页面
             return
         }
 
-        let groups = []
+        let groups = [] // 按分类计数
         for (let i = 0; i < rows.length; i++) {
             let row = rows[i]
             let category = row.category
+            let label
             if (!category) {
-                add_count(groups, "empty", "未分类")
+                label = "未分类"
             } else {
-                add_count(groups, "category:" + category, category)
+                label = category
             }
+
+            let found = false
+            for (let j = 0; j < groups.length; j++) {
+                if (groups[j].label === label) {
+                    groups[j].value++
+                    found = true
+                    break
+                }
+            }
+            if (!found)
+                groups.push({ label: label, value: 1 }) // 未找到则新建分类
         }
         groups.sort(function(a,b) { return b.value - a.value })
         kind_rows = groups
         book_loading = false
-        book_message = "当前查询范围内的书目总数"
-        kind_message = book_total === 0 ? "暂无图书" : "已读取全部 " + book_total + " 条书目"
+        book_message = "书目总数"
+        if (book_total === 0) {
+            kind_message = "暂无图书"
+        }
     }
 
     function got_stats(result) { // 借阅总数和热门书目
+        let data
         if (result.body) {
-            let data = result.body.data
+            data = result.body.data
         } else {
-            let data = result.body   // 即 undefined / null
+            data = result.body   // 即 undefined / null
         }
         if (!result.ok || result.status !== 200 || !data
                 || !data.popular_books) {
-            loan_message = loan_chart_message = result.ok ? "统计响应格式错误" : error_text(result)
+            if (result.ok) {
+                loan_chart_message = "统计响应格式错误"
+            } else {
+                loan_chart_message = error_text(result)
+            }
+            loan_message = loan_chart_message
             loan_chart_rows = []
             return
         }
@@ -136,7 +146,11 @@ Page { // 首页页面
             chart_rows.push({ key: String(book.id), label: book.title, value: book.count })
         }
         loan_chart_rows = chart_rows
-        loan_chart_message = data.total === 0 ? "暂无借阅记录" : "服务端累计借阅排名（前 " + loan_chart_rows.length + " 项）"
+        if (loan_chart_rows.length === 0) {
+            loan_chart_message = "暂无借阅记录"
+        } else {
+            loan_chart_message = "累计借出最多的前 " + loan_chart_rows.length + " 种图书"
+        }
     }
 
     BookService { // 自己监听自己（connections监听别的对象）
@@ -155,10 +169,11 @@ Page { // 首页页面
         function onRequestFinished(id, result) {
             if (page.reader_request !== "" && id === page.reader_request) {
                 page.reader_request = ""
+                let meta
                 if (result.body) {
-                    let meta = result.body.meta
+                    meta = result.body.meta
                 } else {
-                    let meta = result.body //
+                     meta = result.body //
                 }
                 if (result.ok && result.status === 200 && meta) {
                     page.reader_count = String(meta.total)
@@ -177,83 +192,224 @@ Page { // 首页页面
     Component.onCompleted: reload_data() // 页面创建完就加载数据
 
     // 画
-    ScrollView {
+    ScrollView { // 可滚动容器
         id: scroll
         anchors.fill: parent
-        clip: true
+        clip: true // 超出 ScrollView 边界的子内容被裁剪
         contentWidth: availableWidth
-        contentHeight: content.implicitHeight + 24
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-        ColumnLayout {
+        contentHeight: content.implicitHeight + 24 // ?
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff // 横向滚动条隐藏且不响应
+        ColumnLayout { // 垂直布局
             id: content
-            width: Math.max(0, scroll.availableWidth - 8)
-            spacing: 18
-            RowLayout {
+            width: Math.max(0, scroll.availableWidth - 8) // 右边 8 px 留给滚动条
+            spacing: 18 // 间隔
+            RowLayout { // 标题，水平容器
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 4
                     Label { text: "管理员首页"; font.pixelSize: 26; font.bold: true; color: "#303133" }
                     Label { text: "馆藏与借阅业务概览"; color: "#909399" }
                 }
-                Item { Layout.fillWidth: true }
-                AdminButton { text: "刷新"; enabled: !page.loading; onClicked: page.reload_data() }
+                Item { Layout.fillWidth: true } // 中间被空元素占满
+                AdminButton { text: "刷新"; enabled: !page.loading; onClicked: page.reload_data() } // 自定义的 adminbutton
             }
-            GridLayout {
+            RowLayout { // 三个卡片区域
                 Layout.fillWidth: true
-                columns: width < 650 ? 1 : 3
-                columnSpacing: 18
-                rowSpacing: 12
-                Repeater {
+                spacing: 18
+                Repeater { // 根据数据列表model 和模板delegate 生成实例
                     model: [
-                        { title: "图书书目", count: page.book_count, message: page.book_message, section: "books", buttonText: "图书管理" },
-                        { title: "读者账号", count: page.reader_count, message: page.reader_message, section: "readers", buttonText: "读者管理" },
-                        { title: "借阅记录", count: page.loan_count, message: page.loan_message, section: "loans", buttonText: "借阅管理" }
+                        { title: "图书书目", count: page.book_count},
+                        { title: "读者账号", count: page.reader_count},
+                        { title: "借阅记录", count: page.loan_count}
                     ]
                     delegate: Rectangle {
                         id: card
                         required property var modelData
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.preferredHeight: 172
-                        radius: 12
+                        Layout.preferredWidth: 1 // 等比分配宽度
+                        Layout.preferredHeight: 172 // 固定高度
+                        radius: 12 // 圆角
                         color: "white"
                         border.color: "#ebeef5"
                         ColumnLayout {
                             anchors.fill: parent
-                            anchors.margins: 16
+                            anchors.margins: 16 // 边距
                             spacing: 8
-                            Label { text: card.modelData.title; color: "#606266"; font.pixelSize: 16 }
-                            Label { text: card.modelData.count; color: "#409eff"; font.pixelSize: 34; font.bold: true }
-                            Label { Layout.fillWidth: true; text: card.modelData.message; color: "#909399"; wrapMode: Text.Wrap }
-                            Item { Layout.fillHeight: true }
-                            AdminButton { text: card.modelData.buttonText; onClicked: page.go_section(card.modelData.section) }
+                            // Label 显示文字
+                            Label { text: card.modelData.title; color: "black"; font.pixelSize: 20; font.bold: true } // 标题
+                            Label { text: card.modelData.count; color: "#409eff"; font.pixelSize: 34; font.bold: true } // 数字
                         }
                     }
                 }
             }
             Label { text: "数据统计"; font.pixelSize: 20; font.bold: true; color: "#303133" }
-            GridLayout {
+            RowLayout {
                 Layout.fillWidth: true
-                columns: width < 850 ? 1 : 2
-                columnSpacing: 18
-                rowSpacing: 18
-                AdminChart {
+                spacing: 18
+                Rectangle { // 左图 分类饼图
+                    id: kind_chart
                     Layout.fillWidth: true
-                    Layout.preferredWidth: 1
+                    Layout.preferredWidth: 1 ///
                     Layout.preferredHeight: 360
-                    chart_title: "图书分类统计"
-                    description: page.kind_message
-                    pie: true
-                    series: page.kind_rows
+                    radius: 12
+                    color: "white"
+                    border.color: "#ebeef5"
+
+                    property var colors: ["#409eff", "#67c23a", "#e6a23c", "#f56c6c", "#909399", "#7367c9", "#22a6a1", "#c08457"]
+
+                    // 超过八组时，保留前七组，剩下的合成“其他分类”。
+                    readonly property var show_rows: {
+                        const rows = page.kind_rows
+                        if (rows.length <= 8) return rows
+                        const first_8_rows = rows.slice(0, 7)
+                        let sum = 0
+                        for (let i = 7; i < rows.length; i++)
+                            sum += rows[i].value
+                        first_8_rows.push({ label: "其他分类（" + (rows.length - 7) + " 类）", value: sum })
+                        return first_8_rows
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 16
+                        spacing: 8
+                        Label { text: "图书分类统计"; font.pixelSize: 18; font.bold: true; color: "#303133" }
+                        Label { Layout.fillWidth: true; text: page.kind_message; wrapMode: Text.Wrap; color: "#909399" }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: kind_chart.show_rows.length === 0
+                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#909399" }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: kind_chart.show_rows.length > 0
+                            spacing: 12
+                            Canvas {
+                                id: pie_draw
+                                property var rows: kind_chart.show_rows
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                Layout.preferredWidth: 1
+                                onRowsChanged: requestPaint()
+                                onWidthChanged: requestPaint()
+                                onVisibleChanged: if (visible) requestPaint()
+                                onPaint: { // 上下文（context）是 Canvas 提供的一个"绘图工具包"对象
+                                    const context = getContext("2d")
+                                    context.clearRect(0, 0, width, height)
+                                    let total = 0
+                                    for (let i = 0; i < rows.length; i++)
+                                        total += rows[i].value
+                                    if (total <= 0) return
+
+                                    const radius = Math.max(0, Math.min(width, height) / 2 - 8)
+                                    let start = -Math.PI / 2
+                                    for (let i = 0; i < rows.length; i++) {
+                                        const angle = rows[i].value / total * 2 * Math.PI
+                                        context.beginPath()
+                                        context.moveTo(width / 2, height / 2)
+                                        context.arc(width / 2, height / 2, radius, start, start + angle, false)
+                                        context.closePath()
+                                        context.fillStyle = kind_chart.colors[i % kind_chart.colors.length]
+                                        context.fill()
+                                        start += angle
+                                    }
+                                }
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                spacing: 6
+                                Repeater {
+                                    model: kind_chart.show_rows
+                                    delegate: RowLayout {
+                                        id: legend
+                                        required property int index
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Rectangle { width: 11; height: 11; radius: 2; color: kind_chart.colors[legend.index % kind_chart.colors.length] }
+                                        Label { Layout.fillWidth: true; text: legend.modelData.label; elide: Text.ElideRight; color: "#606266" }
+                                        Label { text: String(legend.modelData.value); color: "#303133" }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                AdminChart {
+                Rectangle { // 右图 借阅柱状图
+                    id: loan_chart
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     Layout.preferredHeight: 360
-                    chart_title: "图书借阅统计"
-                    description: page.loan_chart_message
-                    pie: false
-                    series: page.loan_chart_rows
+                    radius: 12
+                    color: "white"
+                    border.color: "#ebeef5"
+
+                    readonly property int max_count: {
+                        let max = 0
+                        for (let i = 0; i < page.loan_chart_rows.length; i++) {
+                            if (page.loan_chart_rows[i].value > max)
+                                max = page.loan_chart_rows[i].value
+                        }
+                        return max
+                    }
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.margins: 16
+                        spacing: 8
+                        Label { text: "热门图书借阅排行"; font.pixelSize: 18; font.bold: true; color: "#303133" }
+                        Label { Layout.fillWidth: true; text: page.loan_chart_message; wrapMode: Text.Wrap; color: "#909399" }
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: page.loan_chart_rows.length === 0
+                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#909399" }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            visible: page.loan_chart_rows.length > 0
+                            spacing: 6
+                            Repeater {
+                                model: page.loan_chart_rows
+                                delegate: ColumnLayout {
+                                    id: bar
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.preferredWidth: 1
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+                                        Rectangle {
+                                            anchors.bottom: parent.bottom
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: Math.max(0, Math.min(parent.width - 6, 40))
+                                            height: {
+                                                if (loan_chart.max_count > 0) {
+                                                    return Math.max(0, parent.height - 24) * bar.modelData.value / loan_chart.max_count
+                                                } else {
+                                                    return 0
+                                                }
+                                            }
+                                            radius: 4
+                                            color: "#409eff"
+                                            Label { anchors.bottom: parent.top; anchors.horizontalCenter: parent.horizontalCenter; text: String(bar.modelData.value) }
+                                        }
+                                    }
+                                    Label {
+                                        Layout.fillWidth: true
+                                        horizontalAlignment: Text.AlignHCenter
+                                        text: bar.modelData.label
+                                        elide: Text.ElideRight
+                                        color: "#606266"
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
