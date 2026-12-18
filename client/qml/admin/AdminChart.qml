@@ -3,10 +3,10 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// 使用页面传入的名称和数量画图，统计在页面完成。
+// 画首页的图
 Rectangle {
     id: chart
-    property string chartTitle: ""
+    property string chart_title: ""
     property string description: ""
     property bool pie: true
     property var series: []
@@ -16,58 +16,63 @@ Rectangle {
     border.color: "#ebeef5"
 
     // 超过八组时，保留前七组，剩下的合成“其他分类”。
-    readonly property var displayed: {
+    readonly property var show_rows: {
         if (!pie || series.length <= 8) return series
         let rows = series.slice(0, 7)
         let sum = 0
-        for (let i = 7; i < series.length; i++) sum += series[i].value
+        for (let i = 7; i < series.length; i++){
+            sum += series[i].value
+        }
         rows.push({label: "其他分类（" + (series.length - 7) + " 类）", value: sum})
         return rows
     }
     readonly property int total: {
         let sum = 0
-        for (let row of displayed) sum += row.value
+        for (let i = 0; i < show_rows.length; i++){
+            sum += row.value
+        }
         return sum
     }
-    readonly property int maxValue: {
+    readonly property int max_count: {
         let max = 0
-        for (let row of displayed) max = Math.max(max, row.value)
+        for (let i = 0; i < show_rows.length; i++) {
+            if (show_rows[i].value > max) max = show_rows[i].value
+        }
         return max
     }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 8
-        Label { text: chart.chartTitle; font.pixelSize: 18; font.bold: true; color: "#303133" }
+        Label { text: chart.chart_title; font.pixelSize: 18; font.bold: true; color: "#303133" }
         Label { Layout.fillWidth: true; text: chart.description; wrapMode: Text.Wrap; color: "#909399" }
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: chart.displayed.length === 0
+            visible: chart.show_rows.length === 0
             Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#909399" }
         }
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: chart.pie && chart.displayed.length > 0
+            visible: chart.pie && chart.show_rows.length > 0
             spacing: 12
             Canvas {
-                id: pieCanvas
+                id: pie_draw
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredWidth: 1
                 onWidthChanged: requestPaint()
                 onHeightChanged: requestPaint()
                 onVisibleChanged: if (visible) requestPaint()
-                onAvailableChanged: if (available) requestPaint()
                 onPaint: {
                     let ctx = getContext("2d")
                     ctx.clearRect(0, 0, width, height)
                     if (chart.total <= 0) return
                     let radius = Math.max(0, Math.min(width, height) / 2 - 8)
                     let start = -Math.PI / 2
-                    for (let i = 0; i < chart.displayed.length; i++) {
-                        let angle = chart.displayed[i].value / chart.total * 2 * Math.PI
+                    for (let i = 0; i < chart.show_rows.length; i++) {
+                        let angle = chart.show_rows[i].value / chart.total * 2 * Math.PI
                         ctx.beginPath()
                         ctx.moveTo(width / 2, height / 2)
                         ctx.arc(width / 2, height / 2, radius, start, start + angle, false)
@@ -77,17 +82,13 @@ Rectangle {
                         start += angle
                     }
                 }
-                Connections {
-                    target: chart
-                    function onDisplayedChanged() { pieCanvas.requestPaint() }
-                }
             }
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 spacing: 6
                 Repeater {
-                    model: chart.pie ? chart.displayed : []
+                    model: chart.pie ? chart.show_rows : []
                     delegate: RowLayout {
                         id: legend
                         required property int index
@@ -103,10 +104,10 @@ Rectangle {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !chart.pie && chart.displayed.length > 0
+            visible: !chart.pie && chart.show_rows.length > 0
             spacing: 6
             Repeater {
-                model: chart.pie ? [] : chart.displayed
+                model: chart.pie ? [] : chart.show_rows
                 delegate: ColumnLayout {
                     id: bar
                     required property var modelData
@@ -120,7 +121,7 @@ Rectangle {
                             anchors.bottom: parent.bottom
                             anchors.horizontalCenter: parent.horizontalCenter
                             width: Math.max(0, Math.min(parent.width - 6, 40))
-                            height: chart.maxValue > 0 ? Math.max(0, parent.height - 24) * bar.modelData.value / chart.maxValue : 0
+                            height: chart.max_count > 0 ? Math.max(0, parent.height - 24) * bar.modelData.value / chart.max_count : 0
                             radius: 4
                             color: "#409eff"
                             Label { anchors.bottom: parent.top; anchors.horizontalCenter: parent.horizontalCenter; text: String(bar.modelData.value) }

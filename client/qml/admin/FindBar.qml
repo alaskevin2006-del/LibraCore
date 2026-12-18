@@ -3,19 +3,19 @@ import QtQuick.Layouts
 import "../components"
 
 BookSearchBar {
-    id: searchBar
+    id: find_bar
 
-    property bool fillControlsHeight: true
+    property bool fill_height: true
 
     spacing: 8
     inputField: AdminField {
         Layout.fillWidth: true
-        Layout.fillHeight: searchBar.fillControlsHeight
+        Layout.fillHeight: find_bar.fill_height
         maximumLength: 100
     }
     actionButton: AdminButton {
         text: "搜索"
-        primaryAction: true
-        Layout.fillHeight: searchBar.fillControlsHeight
+        main_button: true
+        Layout.fillHeight: find_bar.fill_height
     }
 }
