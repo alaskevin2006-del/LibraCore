@@ -1,0 +1,5 @@
+{
+  "api_restart": true,
+  "session_persisted": true,
+  "ready_after_restart": true
+}
