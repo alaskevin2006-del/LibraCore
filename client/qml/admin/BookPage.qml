@@ -8,6 +8,8 @@ import LibraCore.Network 1.0
 Page {
     id: page
     property string detail_request: "" // 图书详情请求
+    property string image_request: ""
+    property var pending_book: null
     property string write_request: "" // 写操作请求
     property string write_method: "" // （新增POST、修改PATCH、下架DELETE）
     property string keyword: "" // 搜索关键词
@@ -44,7 +46,7 @@ Page {
     property bool show_import: false // 是否显示批量导入页
     readonly property bool has_borrowed:now_book.total_copies > now_book.available_copies // 用于有借出的时候不能下架
     readonly property bool loading: book_loading || detail_request !== ""
-    readonly property bool saving: write_request !== "" || copy_box.saving || exporter.busy || (csv_loader.item !== null && csv_loader.item.saving)
+    readonly property bool saving: image_request !== "" || write_request !== "" || copy_box.saving || exporter.busy || (csv_loader.item !== null && csv_loader.item.saving)
     readonly property bool busy: loading || saving
     readonly property bool has_book_id:now_index >= 0 && Boolean(now_book.id) // 选中了某行
 
@@ -111,13 +113,13 @@ Page {
 
             let total
             if (book.total_copies === null || book.total_copies === undefined) {
-                total = "未知"
+                total = "暂无"
             } else {
                 total = String(book.total_copies)
             }
             let available
             if (book.available_copies === null || book.available_copies === undefined) {
-                available = "未知"
+                available = "暂无"
             } else {
                 available = String(book.available_copies)
             }
@@ -130,8 +132,8 @@ Page {
                 category = ""
             book_model.append({ // 往listmodel加一行，用于列表显示
                 book_id: id,
-                book_title: book.title || "未知",
-                author: book.author || "未知",
+                book_title: book.title || "暂无",
+                author: book.author || "暂无",
                 isbn: String(isbn),
                 category: String(category),
                 total_count: total,
@@ -216,6 +218,41 @@ Page {
         write_request = ApiClient.request(method, path, {}, body, true)
     }
 
+    function write_book(body) {
+        if (editor.editing)
+            send_write("PATCH", "/api/v1/books/" + now_book.id, body)
+        else
+            send_write("POST", "/api/v1/books", body)
+    }
+
+    function got_image(result) {
+        image_request = ""
+        if (!result.ok || !result.body || !result.body.data || !result.body.data.cover_url) {
+            let code = "未收到 HTTP 响应"
+            if (result.status > 0) code = "HTTP " + result.status
+            if (result.code) code += "，" + result.code
+
+            let reason = "服务器未说明原因"
+            if (result.body && result.body.detail) reason = result.body.detail
+            else if (result.body && result.body.message) reason = result.body.message
+            else if (result.ok) reason = "服务器没有返回封面地址"
+            else if (result.errorKind === "network" || result.errorKind === "json") reason = result.message
+            else if (result.status === 401) reason = "请重新登录"
+            else if (result.status === 403) reason = "没有上传权限"
+            else if (result.status === 404) reason = "找不到封面上传接口"
+            else if (result.status === 413) reason = "图片太大，请换一张"
+            else if (result.status === 415 || result.status === 422) reason = "请检查图片格式和分辨率"
+            else if (result.status === 503) reason = "上传服务暂不可用"
+            editor.error_message = "封面上传失败（" + code + "）：" + reason
+            return
+        }
+        // 书目保存失败后再点保存，不用重复上传同一张图片。
+        editor.image_address = result.body.data.cover_url
+        pending_book.cover_url = editor.image_address
+        write_book(pending_book)
+        pending_book = null
+    }
+
     function got_detail(result) {
         detail_request = ""
         if (!result.ok || result.status !== 200) {
@@ -245,6 +282,8 @@ Page {
         if (!result.ok || result.status !== expected) {
             console.warn("[书目写操作]", write_method, "HTTP", result.status, result.code, result.errorKind)
             let message = error_text(result)
+            if (result.code === "DUPLICATE_RESOURCE")
+                message = "该 ISBN 已存在，请核对后再保存"
             if (result.errorKind === "network" || result.status >= 500) {
                 message += "；写入结果未确认，请刷新核对。"
                 if (show_detail) {
@@ -295,7 +334,9 @@ Page {
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
-            if (!(page.detail_request === "" || id !== page.detail_request))
+            if (page.image_request !== "" && id === page.image_request)
+                page.got_image(result)
+            else if (!(page.detail_request === "" || id !== page.detail_request))
                 page.got_detail(result)
             else if (!(page.write_request === "" || id !== page.write_request))
                 page.got_write_result(result)
@@ -351,7 +392,7 @@ Page {
             Layout.fillWidth: true
             spacing: 8
             enabled: !page.busy
-            AdminButton { main_button: true; text: "＋ 新增图书"; onClicked: editor.open_book(null) }
+            AdminButton { main_button: true; text: "新增图书"; onClicked: editor.open_book(null) }
             AdminButton { text: "批量导入"; onClicked: page.show_import = true }
             AdminButton { text: "导出图书清单"; onClicked: exporter.open() }
             AdminButton {
@@ -364,7 +405,7 @@ Page {
         }
         Label {
             Layout.fillWidth: true
-            text: "点击任意书目查看详情及管理操作"
+            text: "点击书目可查看详情和进行管理操作"
             elide: Text.ElideRight
         }
         Tips { Layout.fillWidth: true; message: page.feedback; success: page.show_success; onDismissed: page.feedback = "" }
@@ -451,12 +492,12 @@ Page {
                         color: "#203f36"
                         textFormat: Text.PlainText
                         text: {
-                            let details = "ISBN：" + (book_row.isbn || "未知") + "   分类：" + (book_row.category || "未知")
+                            let details = "ISBN：" + (book_row.isbn || "暂无") + "   分类：" + (book_row.category || "暂无")
                                           + "   馆藏：" + book_row.total_count + "   可借：" + book_row.left_count
                             if (book_row.book_status === "archived") {
                                 details += "   已下架"
                             } else if (book_row.book_status === "unknown") {
-                                details += "   状态未知"
+                                details += "   状态：暂无"
                             }
                             return details
                         }
@@ -520,7 +561,7 @@ Page {
             if (!page.can_change_copies || page.busy) return
             page.remove_error = ""
             if (page.has_borrowed)
-                page.remove_error = "该书仍有未归还馆藏，请在全部归还后再下架。"
+                page.remove_error = "还有书未归还，不能下架。"
             remove_box.open()
         }
     }
@@ -558,10 +599,13 @@ Page {
         can_edit: page.can_edit
         categories: kind_list.categories
         onSubmitted: function(body) {
-            if (editor.editing)
-                page.send_write("PATCH", "/api/v1/books/" + page.now_book.id, body)
-            else
-                page.send_write("POST", "/api/v1/books", body)
+            if (editor.image_file == "" || editor.image_address !== "") {
+                page.write_book(body)
+                return
+            }
+            page.pending_book = body
+            page.image_request = ApiClient.upload_image(editor.image_file)
+            if (page.image_request === "") editor.error_message = "无法读取图片，请重新选择"
         }
     }
 
@@ -584,10 +628,10 @@ Page {
                     let title = page.now_book.title
                     if (title === null || title === undefined)
                         title = ""
-                    return "确定下架《" + title + "》吗？\n\n下架后：\n· 读者不能搜索或借阅该书。\n· 现有可借馆藏不再提供借阅服务。\n· 历史借阅记录仍然保留。"
+                    return "确定下架《" + title + "》吗？\n\n下架后读者将无法搜索或借阅这本书。"
                 }
             }
-            Label { Layout.fillWidth: true; visible: !page.has_borrowed; wrapMode: Text.Wrap; color: "#c45656"; text: "暂不支持重新上架，请谨慎操作。" }
+            Label { Layout.fillWidth: true; visible: !page.has_borrowed; wrapMode: Text.Wrap; color: "#c45656"; text: "下架后暂时不能重新上架。" }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b3261e"; text: page.remove_error; visible: text !== "" }
         }
         footer: DialogButtonBox {

@@ -170,6 +170,7 @@ def main():
             book = request('/api/v1/books', 'POST', {'title': '事务测试', 'author': 'Test', 'isbn': 'TX-TEST', 'published_on': '2024-02-29'}, admin, 201)[1]['data']
             book_path = '/api/v1/books/' + book['id']
             request(book_path, 'PATCH', {'publisher': '测试出版社', 'description': '真实数据库测试'}, admin, 200)
+            request(book_path, 'PATCH', {'isbn': None}, admin, 422)
             request(book_path, 'PATCH', {'publisher': None}, admin, 200)
             check('PATCH null clears value', request(book_path, expected=200)[1]['data']['publisher'] is None)
             request(book_path, 'PATCH', {'published_on': '2023-02-29'}, admin, 422)
@@ -229,7 +230,8 @@ def main():
             before = int(sql('SELECT COUNT(*) FROM libracore_v1.books'))
             request('/api/v1/books/import', 'POST', {'books': [{'title': 'Rollback', 'author': 'A', 'isbn': 'ROLLBACK'}, {'title': 'Duplicate', 'author': 'B', 'isbn': 'DEMO-001'}]}, admin, 409)
             check('failed import rolls back all earlier inserts', int(sql('SELECT COUNT(*) FROM libracore_v1.books')) == before)
-            request('/api/v1/books/import', 'POST', {'books': [{'title': '导入一', 'author': 'A'}, {'title': '导入二', 'author': 'B'}]}, admin, 201)
+            request('/api/v1/books/import', 'POST', {'books': [{'title': '导入一', 'author': 'A'}]}, admin, 422)
+            request('/api/v1/books/import', 'POST', {'books': [{'title': '导入一', 'author': 'A', 'isbn': 'IMPORT-01'}, {'title': '导入二', 'author': 'B', 'isbn': 'IMPORT-02'}]}, admin, 201)
             exported = request('/api/v1/books/export?page_size=2', token=admin, expected=200)[1]
             check('bounded export has pagination metadata', len(exported['data']) == 2 and exported['meta']['total'] == 17)
             # Simulate a failure after copy UPDATE but before loan INSERT, checking atomic rollback.

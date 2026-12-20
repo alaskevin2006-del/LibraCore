@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
+import QtQuick.Dialogs as Dialogs
 
 AdminDialog {
     id: editor
@@ -12,12 +13,14 @@ AdminDialog {
     property string error_message: ""
     property var categories: []
     property var old_book: null
+    property url image_file: ""
+    property string image_address: ""
     readonly property bool editing: old_book !== null
 
     signal submitted(var body)
 
-    width: Math.min(620, parent.width - 30)
-    height: Math.min(540, parent.height - 30)
+    width: Math.min(800, parent.width - 30)
+    height: Math.min(610, parent.height - 30)
     closePolicy: Popup.NoAutoClose
     title: editing ? "编辑图书资料" : "新增图书"
 
@@ -32,6 +35,8 @@ AdminDialog {
 
     function open_book(book) {
         old_book = book
+        image_file = ""
+        image_address = ""
         error_message = ""
         const fields = book ?? ({})
         title_input.text = fields.title ?? ""
@@ -73,7 +78,11 @@ AdminDialog {
         const title = title_input.text.trim()
         const author = author_input.text.trim()
         if (title === "" || author === "") {
-            error_message = "请填写书名和作者"
+            error_message = "请填写书名、作者和 ISBN"
+            return
+        }
+        if (isbn_input.text.trim() === "") {
+            error_message = "请填写 ISBN"
             return
         }
         const date_text = date_input.text.trim()
@@ -97,18 +106,34 @@ AdminDialog {
         const body = {
             title: title,
             author: author,
-            isbn: text_or_null(isbn_input.text),
+            isbn: isbn_input.text.trim(),
             publisher: text_or_null(publisher_input.text),
             category: category,
             published_on: date_text || null,
             description: text_or_null(description_input.text)
         }
+        if (image_file != "" && cover.status === Image.Error) {
+            error_message = "请选择有效的 JPG 或 PNG 图片"
+            return
+        }
         const payload = editing ? changed_fields(body) : body
-        if (Object.keys(payload).length === 0) {
+        if (image_address !== "") payload.cover_url = image_address
+        if (image_file == "" && Object.keys(payload).length === 0) {
             error_message = "没有修改内容"
             return
         }
         submitted(payload)
+    }
+
+    Dialogs.FileDialog {
+        id: image_box
+        title: "选择图书封面"
+        nameFilters: ["图片 (*.jpg *.jpeg *.png)"]
+        onAccepted: {
+            editor.image_file = selectedFile
+            editor.image_address = ""
+            editor.error_message = ""
+        }
     }
 
     contentItem: Basic.ScrollView {
@@ -116,9 +141,45 @@ AdminDialog {
         clip: true
         contentWidth: availableWidth
 
-        ColumnLayout {
+        RowLayout {
             width: form_scroll.availableWidth
-            spacing: 8
+            spacing: 18
+
+            ColumnLayout {
+                Layout.alignment: Qt.AlignTop
+                spacing: 10
+                Rectangle {
+                    Layout.preferredWidth: 144
+                    Layout.preferredHeight: 200
+                    radius: 8
+                    color: "#eef3eb"
+                    Image {
+                        id: cover
+                        anchors.fill: parent
+                        anchors.margins: 4
+                        sourceSize.width: 288
+                        fillMode: Image.PreserveAspectFit
+                        source: {
+                            if (editor.image_file != "") return editor.image_file
+                            if (editor.old_book && /^https:\/\//i.test(editor.old_book.cover_url))
+                                return editor.old_book.cover_url
+                            return ""
+                        }
+                    }
+                    Label {
+                        anchors.centerIn: parent
+                        visible: cover.status !== Image.Ready
+                        text: cover.status === Image.Error ? "图片无法显示" : "暂无封面"
+                        color: "#62736b"
+                    }
+                }
+                AdminButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    text: cover.source == "" ? "选择图片" : "更换图片"
+                    enabled: !editor.saving
+                    onClicked: image_box.open()
+                }
+            }
 
             GridLayout {
                 columns: 2
@@ -138,7 +199,7 @@ AdminDialog {
                     maximumLength: 255
                     readOnly: editor.saving
                 }
-                Label { text: "ISBN" }
+                Label { text: "ISBN *" }
                 AdminField {
                     id: isbn_input
                     Layout.fillWidth: true
@@ -192,20 +253,12 @@ AdminDialog {
                         }
                     }
                 }
-                Item {}
-                Label {
-                    Layout.fillWidth: true
-                    text: "可选择已有分类，也可输入新分类或留空"
-                    color: "#62736b"
-                    wrapMode: Text.Wrap
-                }
-                Label { text: "出版日期" }
+                Label { text: "出版日期\n（YYYY-MM-DD）" }
                 AdminField {
                     id: date_input
                     property string old_text: ""
                     Layout.fillWidth: true
                     maximumLength: 10
-                    placeholderText: "YYYY-MM-DD，可留空"
                     readOnly: editor.saving
                 }
                 Label { text: "简介"; Layout.alignment: Qt.AlignTop }
@@ -213,7 +266,7 @@ AdminDialog {
                     id: description_input
                     textFormat: TextEdit.PlainText
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 120
+                    Layout.preferredHeight: 96
                     wrapMode: TextEdit.Wrap
                     readOnly: editor.saving
                     color: "#203f36"
@@ -224,32 +277,32 @@ AdminDialog {
                     }
                 }
             }
-            Label {
-                Layout.fillWidth: true
-                text: editor.error_message
-                visible: text !== ""
-                color: "#b3261e"
-                wrapMode: Text.Wrap
-            }
         }
     }
-    footer: DialogButtonBox {
-        alignment: Qt.AlignRight
-        padding: 12
-        background: Rectangle { color: "transparent" }
-
+    footer: RowLayout {
+        spacing: 8
+        Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.leftMargin: 12
+            text: editor.error_message
+            textFormat: Text.PlainText
+            color: "#b3261e"
+            wrapMode: Text.Wrap
+        }
         AdminButton {
             text: "取消"
             enabled: !editor.saving
             onClicked: editor.close()
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
         }
         AdminButton {
+            Layout.rightMargin: 12
+            Layout.bottomMargin: 12
+            Layout.topMargin: 12
             main_button: true
             text: editor.saving ? "保存中…" : "保存"
             enabled: !editor.saving && (!editor.editing || editor.can_edit)
             onClicked: editor.submit()
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
         }
     }
 }

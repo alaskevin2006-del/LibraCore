@@ -13,13 +13,12 @@ Page {
     signal go_back()
     property var rows: []
     property var look_row: null
-    property string message: "请选择需要导入的图书文件"
+    property string message: ""
     property string request_id: ""
     property int next_row: 0
     property int imported_count: 0
     property bool running: false
     property bool attempted: false
-    property bool want_stop: false
     readonly property bool saving: running
     readonly property bool can_import: !running && !attempted && rows.length > 0
     readonly property var field_names: ({title:"书名",author:"作者",isbn:"ISBN",publisher:"出版社",category:"分类",published_on:"出版日期",description:"简介"})
@@ -77,36 +76,42 @@ Page {
         let columns = new Set()
         for (let name of header) {
             if (fields.indexOf(name) === -1 || columns.has(name))
-                throw new Error("表头不支持或重复：" + name + "；请使用导入模板")
+                throw new Error("表头有误：" + name)
             columns.add(name)
         }
-        if (!columns.has("title") || !columns.has("author"))
-            throw new Error("必须包含书名和作者两列")
+        if (!columns.has("title") || !columns.has("author") || !columns.has("isbn"))
+            throw new Error("必须包含书名、作者和 ISBN 三列")
         let limits = { title: 255, author: 255, isbn: 20, publisher: 255, category: 100, published_on: 10, description: 2000 }
         let result = []
         let isbns = new Set()
         for (let i = 1; i < records.length; i++) {
             let values = records[i]
             if (values.every(function(s) { return s.trim() === "" })) continue
-            let prefix = "第 " + (i + 1) + " 条记录："
+            let prefix = "第 " + (i + 1) + " 行："
             if (values.length !== header.length) throw new Error(prefix + "列数与表头不一致")
             let body = {}
             for (let j = 0; j < header.length; j++) {
                 let key = header[j]
                 let value = values[j].trim()
+                if (key === "isbn" && /^[+-]?\d+(\.\d+)?e[+-]?\d+$/i.test(value))
+                    throw new Error(prefix + "ISBN 变成了科学计数法，请设为文本后重新填写")
+                if (key === "published_on" && value !== "") {
+                    let date = value.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/)
+                    if (!date) throw new Error(prefix + "出版日期格式不对")
+                    value = date[1] + "-" + date[2].padStart(2, "0") + "-" + date[3].padStart(2, "0")
+                }
                 if (value.length > limits[key]) throw new Error(prefix + field_names[key] + " 超过长度限制")
                 if (value !== "" || key === "title" || key === "author") body[key] = value
             }
             if (!body.title || !body.author) throw new Error(prefix + "书名和作者不能为空")
+            if (!body.isbn) throw new Error(prefix + "ISBN 不能为空")
             if (body.published_on) {
                 const date = new Date(body.published_on + "T00:00:00Z")
                 if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== body.published_on || body.published_on.startsWith("0000"))
-                    throw new Error(prefix + "出版日期必须是有效的 YYYY-MM-DD")
+                    throw new Error(prefix + "出版日期无效")
             }
-            if (body.isbn) {
-                if (isbns.has(body.isbn)) throw new Error(prefix + "文件内 ISBN 重复")
-                isbns.add(body.isbn)
-            }
+            if (isbns.has(body.isbn)) throw new Error(prefix + "文件内 ISBN 重复")
+            isbns.add(body.isbn)
             result.push({ number: i + 1, body: body, state: "待导入" })
             if (result.length > 200) throw new Error("单次最多导入 200 条，请分批处理")
         }
@@ -124,7 +129,7 @@ Page {
         if (result.error !== "") { message = result.error; return }
         try {
             rows = check_csv(split_csv(result.text))
-            message = "检查通过，共 " + rows.length + " 种图书，尚未导入"
+            message = "共 " + rows.length + " 种图书"
         } catch (error) {
             message = String(error.message || error)
         }
@@ -138,13 +143,13 @@ Page {
 
     function send_next() {
         if (!running || request_id !== "") return
-        if (next_row >= rows.length || want_stop) {
+        if (next_row >= rows.length) {
             running = false
-            message = "成功导入 " + imported_count + " / " + rows.length + " 种图书；" + (next_row >= rows.length ? "本批导入结束" : "已停止，剩余图书未导入")
+            message = "已导入 " + imported_count + " 种图书"
             return
         }
         set_state(next_row, "正在导入")
-        message = "正在导入第 " + (next_row + 1) + " / " + rows.length + " 条"
+        message = "正在导入 " + (next_row + 1) + "/" + rows.length
         request_id = ApiClient.request("POST", "/api/v1/books", {}, rows[next_row].body, true)
     }
 
@@ -152,7 +157,6 @@ Page {
         if (!can_import) return
         attempted = true
         running = true
-        want_stop = false
         next_row = 0
         imported_count = 0
         send_next()
@@ -178,10 +182,14 @@ Page {
             }
             // 回复出错时书目可能已经写入，先停下来让管理员核对。
             let uncertain = result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)
-            let detail = result.code === "DUPLICATE_RESOURCE" ? "ISBN 或其他唯一信息重复" : result.status === 401 ? "需要管理员登录" : result.status === 403 ? "没有管理员权限" : (result.status === 404 || result.status === 405) ? "暂时无法新增图书，请联系系统管理员" : (result.message || "响应未确认")
-            page.set_state(page.next_row, uncertain ? "结果未确认" : "导入失败")
+            let detail = "导入失败"
+            if (result.code === "DUPLICATE_RESOURCE") detail = "ISBN 已存在"
+            else if (result.status === 401) detail = "请重新登录"
+            else if (result.status === 403) detail = "没有导入权限"
+            else if (uncertain) detail = "结果未确认，请核对书目"
+            page.set_state(page.next_row, detail)
             page.running = false
-            page.message = "成功导入 " + page.imported_count + " 种图书；文件第 " + page.rows[page.next_row].number + " 条记录处停止：" + detail + "。请先核对图书列表，勿重复导入整批文件。"
+            page.message = "已导入 " + page.imported_count + " 种，第 " + page.rows[page.next_row].number + " 行：" + detail
         }
     }
 
@@ -200,7 +208,7 @@ Page {
         defaultSuffix: "csv"
         onAccepted: {
             let error = writer.save(selectedFile, page.fields.map(k => page.field_names[k]).join(",") + "\r\n")
-            page.message = error === "" ? "空白模板已保存" : error
+            page.message = error === "" ? "模板已保存" : error
         }
     }
     AdminDialog {
@@ -234,7 +242,7 @@ Page {
         standardButtons: Dialog.Ok | Dialog.Cancel
         contentItem: Label {
             wrapMode: Text.Wrap
-            text: "将依次导入 " + page.rows.length + " 种图书。仅新增图书资料，不会增加实体馆藏或覆盖已有图书。若中途失败，此前成功导入的图书仍会保留。确认继续？"
+            text: "确定导入这 " + page.rows.length + " 种图书吗？"
         }
         onAccepted: page.start_import()
     }
@@ -244,16 +252,14 @@ Page {
         spacing: 12
         AdminButton { text: "← 返回图书管理"; enabled: !page.running; onClicked: page.go_back() }
         Label { text: "批量导入图书"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true }
-        Label { text: "1. 下载模板     2. 选择文件     3. 检查并导入"; color: "#305e4d" }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "使用 Excel 编辑导入模板，并保存为 UTF-8 CSV 文件（不支持直接读取 .xlsx）。每次最多导入 200 种图书，检查资料后再开始导入。导入只新增图书资料，馆藏需要另行添加。请使用专用导入模板，不要直接使用导出的清单。"; color: "#536b60" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "书名、作者、ISBN 必填，每次最多导入 200 种图书。"; color: "#536b60" }
         RowLayout {
             Layout.fillWidth: true
-            AdminButton { text: "下载导入模板"; enabled: !page.running; onClicked: make_box.open() }
+            AdminButton { text: "下载模板"; enabled: !page.running; onClicked: make_box.open() }
             AdminButton { text: "选择文件"; enabled: !page.running; onClicked: open_box.open() }
             AdminButton { text: "开始导入"; main_button: true; enabled: page.can_import; onClicked: sure_box.open() }
-            AdminButton { text: "停止导入"; enabled: page.running && !page.want_stop; onClicked: page.want_stop = true }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; color: "#203f36" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; visible: text !== ""; textFormat: Text.PlainText; color: "#203f36" }
         ProgressBar { Layout.fillWidth: true; visible: page.attempted; from: 0; to: Math.max(1, page.rows.length); value: page.imported_count }
         ListView {
             Layout.fillWidth: true
@@ -275,7 +281,7 @@ Page {
                     ColumnLayout {
                         Layout.fillWidth: true
                         Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.title; elide: Text.ElideRight; font.bold: true }
-                        Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.author + "  ·  ISBN: " + (row.modelData.body.isbn || "未填写"); elide: Text.ElideRight }
+                        Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.author + "  ·  ISBN: " + row.modelData.body.isbn; elide: Text.ElideRight }
                     }
                     Label { text: row.modelData.state; color: row.modelData.state === "导入成功" ? "#305e4d" : "#536b60" }
                     AdminButton {

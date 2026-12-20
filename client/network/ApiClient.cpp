@@ -2,6 +2,8 @@
 
 #include <QCoreApplication>
 #include <QJsonObject>
+#include <QFile>
+#include <QHttpMultiPart>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
@@ -30,7 +32,7 @@ void ApiClient::clearAccessToken()
 
 QNetworkReply *ApiClient::send(const QByteArray &method, const QString &path,
                                const QVariantMap &query, const QJsonDocument &body,
-                               bool requiresAuth)
+                               bool requiresAuth, QHttpMultiPart *image)
 {
     QUrl url(qEnvironmentVariable("LIBRACORE_API_URL", "https://124.221.230.69:18444"), QUrl::StrictMode);
     if (!url.isValid() || (url.scheme() != "http" && url.scheme() != "https")
@@ -57,6 +59,9 @@ QNetworkReply *ApiClient::send(const QByteArray &method, const QString &path,
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     if (requiresAuth && !accessToken.isEmpty())
         request.setRawHeader("Authorization", "Bearer " + accessToken);
+
+    if (image)
+        return manager.post(request, image);
 
     const QByteArray payload = body.isNull() ? QByteArray() : body.toJson(QJsonDocument::Compact);
     if (!payload.isEmpty())
@@ -111,6 +116,38 @@ QVariantMap ApiClient::Response::toVariantMap() const
         {"code", code},
         {"message", message}
     };
+}
+
+QString ApiClient::upload_image(const QUrl &file_url)
+{
+    auto *image = new QHttpMultiPart(QHttpMultiPart::FormDataType);
+    auto *file = new QFile(file_url.toLocalFile(), image);
+    if (!file->open(QIODevice::ReadOnly)) {
+        delete image;
+        return {};
+    }
+
+    // 上传接口只收一个名为 file 的图片文件。
+    QHttpPart part;
+    part.setRawHeader("Content-Disposition", "form-data; name=\"file\"; filename=\"cover.jpg\"");
+    part.setRawHeader("Content-Type", "image/jpeg");
+    if (file->fileName().endsWith(".png", Qt::CaseInsensitive)) {
+        part.setRawHeader("Content-Disposition", "form-data; name=\"file\"; filename=\"cover.png\"");
+        part.setRawHeader("Content-Type", "image/png");
+    }
+    part.setBodyDevice(file);
+    image->append(part);
+    auto *reply = send("POST", "/api/v1/uploads/images", {}, {}, true, image);
+    if (!reply) {
+        delete image;
+        return {};
+    }
+    image->setParent(reply);
+    const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    connect(reply, &QNetworkReply::finished, this, [this, id, reply] {
+        emit requestFinished(id, readResponse(*reply).toVariantMap());
+    });
+    return id;
 }
 
 QString ApiClient::request(const QString &method, const QString &path, const QVariantMap &query,

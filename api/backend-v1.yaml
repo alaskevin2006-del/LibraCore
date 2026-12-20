@@ -2059,7 +2059,6 @@ components:
         isbn:
           type: string
           maxLength: 20
-          nullable: true
           minLength: 1
         title:
           type: string
@@ -2088,16 +2087,21 @@ components:
       required:
       - title
       - author
+      - isbn
     BookPatch:
       type: object
       minProperties: 1
       additionalProperties: false
       properties:
+        cover_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: 使用图片上传接口返回的封面地址，省略时保留原封面。
         isbn:
           type: string
           maxLength: 20
-          nullable: true
-          description: 传 null 表示清空该字段
+          description: 已有 ISBN 时可省略，不能清空。旧书缺少 ISBN 时必须补填。
           minLength: 1
         title:
           type: string

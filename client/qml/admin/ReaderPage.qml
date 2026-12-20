@@ -173,7 +173,7 @@ Page {
             Layout.fillWidth: true
             Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
             spacing: 8
-            AdminButton { text: "＋ 新增读者"; main_button: true; Layout.fillHeight: true; enabled: page.ready && !page.busy; onClicked: page.open_form(null) }
+            AdminButton { text: "新增读者"; main_button: true; Layout.fillHeight: true; enabled: page.ready && !page.busy; onClicked: page.open_form(null) }
             AdminButton { text: "刷新"; Layout.fillHeight: true; enabled: !page.busy; onClicked: page.load_readers() }
             Item { Layout.fillWidth: true }
         }

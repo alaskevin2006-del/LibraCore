@@ -44,6 +44,8 @@ Output Service::catalog(const Input &in, const Principal &actor) {
         require(book["status"] == "active", 409, "RESOURCE_IN_USE", "Book is archived");
         if (op == "updateBook") {
             bookFields(b, false);
+            if (!b.isMember("isbn"))
+                textField(book, "isbn", 1, 20, true);
             repo_.patchBook(in.id, b);
             return {data(repo_.book(in.id))};
         }

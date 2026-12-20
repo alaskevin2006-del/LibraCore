@@ -33,17 +33,17 @@ Page {
                 ? fallback : String(value)
     }
     function count_text(value) {
-        return Number.isSafeInteger(value) && value >= 0 ? String(value) : "未知"
+        return Number.isSafeInteger(value) && value >= 0 ? String(value) : "暂无"
     }
     function status_text() {
         if (book.status === "active") return "在架"
         if (book.status === "archived") return "已下架"
-        return "状态未知"
+        return "暂无"
     }
     function date_text() {
         // 接口只给年份时，详情就只显示年份。
         return field_text(book.published_on,
-                         field_text(book.published_year, field_text(book.publish_year, "未知")))
+                         field_text(book.published_year, field_text(book.publish_year, "暂无")))
     }
 
     Flickable {
@@ -129,7 +129,7 @@ Page {
 
                         Label {
                             Layout.fillWidth: true
-                            text: detail.field_text(detail.book.title, "未知")
+                            text: detail.field_text(detail.book.title, "暂无")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             color: "#203f36"
@@ -139,10 +139,10 @@ Page {
 
                         Repeater {
                             model: [
-                                "作者：" + detail.field_text(detail.book.author, "未知"),
-                                "出版社：" + detail.field_text(detail.book.publisher, "未知"),
-                                "ISBN：" + detail.field_text(detail.book.isbn, "未知"),
-                                "分类：" + detail.field_text(detail.book.category, "未知"),
+                                "作者：" + detail.field_text(detail.book.author, "暂无"),
+                                "出版社：" + detail.field_text(detail.book.publisher, "暂无"),
+                                "ISBN：" + detail.field_text(detail.book.isbn, "暂无"),
+                                "分类：" + detail.field_text(detail.book.category, "暂无"),
                                 "出版信息：" + detail.date_text()
                             ]
                             delegate: Label {
@@ -226,7 +226,7 @@ Page {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: detail.field_text(detail.book.description, "未知")
+                        text: detail.field_text(detail.book.description, "暂无")
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: "#536b60"

@@ -8,7 +8,11 @@
 #include <QVariantMap>
 #include <QtQml/qqmlregistration.h>
 
-// 只读取本地 UTF-8 文本，不访问数据库，也不执行任何写入操作。
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
+// Excel 保存的 CSV 可能是 UTF-8 或 GBK。
 class AdminCsvReader : public QObject
 {
     Q_OBJECT
@@ -33,8 +37,26 @@ public:
             bytes.remove(0, 3);
         QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::Stateless);
         QString content = decoder(bytes);
-        if (decoder.hasError() || content.contains(QChar::Null))
-            return {{"error", tr("请将文件保存为有效的 UTF-8 CSV")}};
+        if (decoder.hasError()) {
+#ifdef Q_OS_WIN
+            // Windows 的 936 代码页对应简体中文 GBK。
+            content.resize(bytes.size());
+            int length = MultiByteToWideChar(936, MB_ERR_INVALID_CHARS, bytes.constData(),
+                                             bytes.size(), reinterpret_cast<wchar_t *>(content.data()), content.size());
+            if (length == 0)
+                return {{"error", tr("无法识别 CSV 编码")}};
+            content.resize(length);
+#else
+            QStringDecoder gbk("GBK", QStringConverter::Flag::Stateless);
+            if (!gbk.isValid())
+                return {{"error", tr("请使用 UTF-8 CSV")}};
+            content = gbk(bytes);
+            if (gbk.hasError())
+                return {{"error", tr("无法识别 CSV 编码")}};
+#endif
+        }
+        if (content.contains(QChar::Null))
+            return {{"error", tr("请使用 CSV 文件")}};
         return {{"error", QString()}, {"text", content}};
     }
 };

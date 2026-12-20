@@ -26,6 +26,7 @@ Rectangle {
 
     // 是否显示账户操作菜单
     property bool showAccountMenu: true
+    property bool logoutOnly: false
     signal pageRequested(string pageName)
     // 输出：profile / password / logout，由外层决定如何处理。
     signal accountRequested(string action)
@@ -108,7 +109,18 @@ Rectangle {
             text: navigation.displayName + "  ▾"
             flat: true
             // popup() 打开菜单；y 属性把菜单放在账户按钮下方。
-            onClicked: accountMenu.popup()
+            onClicked: {
+                if (navigation.logoutOnly) logoutMenu.popup()
+                else accountMenu.popup()
+            }
+            Menu {
+                id: logoutMenu
+                y: accountButton.height
+                MenuItem {
+                    text: "退出登录"
+                    onTriggered: navigation.accountRequested("logout")
+                }
+            }
             Menu {
                 id: accountMenu
                 y: accountButton.height

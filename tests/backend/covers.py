@@ -53,16 +53,18 @@ def verify_covers(port, admin, reader, request, check, contract, *unused):
     check('PNG and JPEG anonymously retrievable with correct MIME, original bytes and unique server filenames', True)
     old = request('/api/v1/books', expected=200)[1]['data']
     check('migrated existing books return null cover_url', all(b['cover_url'] is None for b in old))
-    book = request('/api/v1/books', 'POST', {'title':'Cover check','author':'Test','cover_url':urls[0]}, admin, 201)[1]['data']
+    book = request('/api/v1/books', 'POST', {'isbn':'COVER-01','title':'Cover check','author':'Test','cover_url':urls[0]}, admin, 201)[1]['data']
     path = '/api/v1/books/'+book['id']
     assert request(path, expected=200)[1]['data']['cover_url'] == urls[0]
     assert any(b['cover_url']==urls[0] for b in request('/api/v1/books', expected=200)[1]['data'])
-    request(path, 'PATCH', {'cover_url':urls[1]}, admin, 422)
-    request('/api/v1/books', 'POST', {'title':'X','author':'Test','cover_url':'https://elsewhere.invalid/x.png'}, admin, 422)
-    request('/api/v1/books', 'POST', {'title':'X','author':'Test','cover_url':base+'/media/covers/'+'0'*32+'.png'}, admin, 422)
-    check('cover URL saved to SQL and returned by list/detail; forged URLs and replacement rejected', True)
+    request(path, 'PATCH', {'cover_url':urls[1]}, admin, 200)
+    assert request(path, expected=200)[1]['data']['cover_url'] == urls[1]
+    request(path, 'PATCH', {'cover_url':'https://elsewhere.invalid/x.png'}, admin, 422)
+    request('/api/v1/books', 'POST', {'isbn':'COVER-X','title':'X','author':'Test','cover_url':'https://elsewhere.invalid/x.png'}, admin, 422)
+    request('/api/v1/books', 'POST', {'isbn':'COVER-X','title':'X','author':'Test','cover_url':base+'/media/covers/'+'0'*32+'.png'}, admin, 422)
+    check('cover URL saved to SQL and returned by list/detail; replacement allowed and forged URLs rejected', True)
     request(path, 'DELETE', token=admin, expected=204)
-    book = request('/api/v1/books', 'POST', {'title':'No cover','author':'Test'}, admin, 201)[1]['data']
+    book = request('/api/v1/books', 'POST', {'isbn':'COVER-02','title':'No cover','author':'Test'}, admin, 201)[1]['data']
     check('book creation without upload remains compatible', book['cover_url'] is None)
     request('/api/v1/books/'+book['id'], 'DELETE', token=admin, expected=204)
     request('/media/covers/not-a-cover.png', expected=404)

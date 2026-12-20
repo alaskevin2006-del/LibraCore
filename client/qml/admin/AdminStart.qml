@@ -207,7 +207,6 @@ Page { // 首页页面
                 ColumnLayout {
                     spacing: 4
                     Label { text: "管理员首页"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true; color: "#203f36" }
-                    Label { text: "馆藏与借阅业务概览"; color: "#62736b" }
                 }
                 Item { Layout.fillWidth: true } // 中间被空元素占满
                 AdminButton { text: "刷新"; enabled: !page.loading; onClicked: page.reload_data() } // 自定义的 adminbutton

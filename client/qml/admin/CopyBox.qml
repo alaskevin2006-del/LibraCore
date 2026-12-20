@@ -213,7 +213,7 @@ AdminDialog {
         closePolicy: Popup.NoAutoClose
         contentItem: ColumnLayout {
             Label { Layout.fillWidth: true; text: dialog.editing ? "请输入新的馆藏编号，借阅历史不受影响。" : "为这本书添加一册实体图书。"; wrapMode: Text.Wrap }
-            AdminField { id: code_input; Layout.fillWidth: true; maximumLength: 64; placeholderText: "请输入或扫描馆藏编号"; enabled: !dialog.saving }
+            AdminField { id: code_input; Layout.fillWidth: true; maximumLength: 64; placeholderText: "请输入馆藏编号"; enabled: !dialog.saving }
             Label { Layout.fillWidth: true; visible: dialog.form_error !== ""; text: dialog.form_error; color: "#c45656"; wrapMode: Text.Wrap }
         }
         footer: DialogButtonBox {

@@ -33,6 +33,7 @@ Page {
             currentPage: admin_home.now_section
             displayName: "管理员"
             showAccountMenu: true
+            logoutOnly: true
             enabled: !admin_home.page_saving
             navigationItems: [
                 { key: "home", label: "管理首页" },

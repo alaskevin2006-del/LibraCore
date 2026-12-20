@@ -207,7 +207,7 @@ Page {
                             spacing: loan_table.column_gap
                             TableText {
                                 column_width: loan_table.book_width
-                                text: "图书名称"
+                                text: "书名"
                                 font.bold: true
                                 horizontalAlignment: Text.AlignLeft
                             }
