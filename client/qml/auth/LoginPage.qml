@@ -1,16 +1,17 @@
 import QtQuick
-import QtQuick.Controls
+import QtQuick.Controls.Basic
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
 Page {
     id: root
+    font.family: "Microsoft YaHei"
     property string requestId: ""
     property string errorMessage: ""
     readonly property bool submitting: requestId !== ""
     signal loginSucceeded(var user, int expiresIn)
-    signal previewRequested(string role)
-    background: Rectangle { color: "#f5f6f8" }
+
+    background: Rectangle { color: "#f5f8f3" }
 
     function login() {
         if (submitting) return
@@ -54,74 +55,150 @@ Page {
             root.loginSucceeded(data.user, data.expires_in)
         }
     }
+    function icon(paths) {
+        return "data:image/svg+xml," + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#315846" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>')
+    }
+
+    component LoginField: TextField {
+        id: field
+        required property string glyph
+        Layout.fillWidth: true
+        Layout.preferredHeight: 46
+        enabled: !root.submitting
+        leftPadding: 46
+        font.pixelSize: 15
+        color: "#23483e"
+        placeholderTextColor: "#839188"
+        background: Rectangle {
+            radius: 8
+            color: "#fbfcfa"
+            border.color: field.activeFocus ? "#305e4d" : "#a8bdae"
+            border.width: field.activeFocus ? 2 : 1
+            Image {
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                sourceSize: Qt.size(21, 21)
+                source: root.icon(field.glyph)
+            }
+        }
+    }
+
     Rectangle {
+        id: card
         anchors.centerIn: parent
-        width: 400
-        implicitHeight: form.implicitHeight + 64
-        radius: 12
-        color: "white"
+        width: Math.min(1160, root.width - 80, (root.height - 40) * 1.895)
+        height: Math.round(width / 1.895)
+        radius: 22
+        color: "#fffefa"
+        border.color: "#e0e9df"
+
+        Item {
+            width: Math.round(card.width * 0.51)
+            height: card.height
+            clip: true
+            Image {
+                anchors.fill: parent
+                source: "../../resources/shuqi-login.png"
+                // 从原设计稿中只取左页插画，保留左侧圆角。
+                sourceClipRect: Qt.rect(97, 94, 753, 779)
+                fillMode: Image.PreserveAspectCrop
+                mipmap: true
+            }
+        }
         ColumnLayout {
-            id: form
-            anchors.top: parent.top
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.margins: 32
-            spacing: 18
-            Label { Layout.alignment: Qt.AlignHCenter; text: "LibraCore"; font.pixelSize: 26; font.bold: true; color: "#303b4c" }
-            Label { Layout.alignment: Qt.AlignHCenter; text: "欢迎登录图书馆管理系统"; color: "#909399"; font.pixelSize: 14 }
-            Label { text: "账号"; color: "#606266" }
-            TextField {
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: card.width * 0.255
+            width: card.width * 0.38
+            spacing: card.height < 510 ? 10 : 16
+            RowLayout {
+                Layout.alignment: Qt.AlignHCenter
+                spacing: 12
+                Image {
+                    mipmap: true
+                    source: "../../resources/shuqi-login.png"
+                    sourceClipRect: Qt.rect(1052, 145, 168, 112)
+                    Layout.preferredWidth: 84
+                    Layout.preferredHeight: 56
+                }
+                Label {
+                    text: "书栖"
+                    color: "#184633"
+                    font.family: "SimSun"
+                    font.pixelSize: 48
+                    font.bold: true
+                    font.letterSpacing: 3
+                }
+            }
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.bottomMargin: 10
+                text: "欢迎登录图书馆管理系统"
+                color: "#587763"
+                font.pixelSize: 16
+                font.letterSpacing: 2
+            }
+            Label { text: "账号"; color: "#23483e"; font.pixelSize: 16; font.bold: true }
+            LoginField {
                 id: username
-                Layout.fillWidth: true
-                Layout.preferredHeight: 42
+                glyph: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-2q0-6 8-6t8 6v2"/>'
                 placeholderText: "请输入账号"
                 maximumLength: 64
-                enabled: !root.submitting
                 selectByMouse: true
-                leftPadding: 12
-                background: Rectangle { radius: 8; color: "#f6f8fa"; border.color: username.activeFocus ? "#2999d5" : "#e4e8ef" }
                 onAccepted: password.forceActiveFocus()
             }
-            Label { text: "密码"; color: "#606266" }
-            TextField {
+            Label { text: "密码"; color: "#23483e"; font.pixelSize: 16; font.bold: true }
+            LoginField {
                 id: password
-                Layout.fillWidth: true
-                Layout.preferredHeight: 42
+                glyph: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>'
                 placeholderText: "请输入密码"
-                echoMode: TextInput.Password
-                enabled: !root.submitting
-                leftPadding: 12
-                background: Rectangle { radius: 8; color: "#f6f8fa"; border.color: password.activeFocus ? "#2999d5" : "#e4e8ef" }
+                echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
+                rightPadding: 44
                 onAccepted: root.login()
+                ToolButton {
+                    id: reveal
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 42
+                    height: 42
+                    checkable: true
+                    Accessible.name: checked ? "隐藏密码" : "显示密码"
+                    background: Item {}
+                    icon.source: root.icon('<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>' +
+                                           (checked ? '<path d="M3 3L21 21"/>' : ''))
+                    icon.color: "#698475"
+                    icon.width: 20
+                    icon.height: 20
+                }
             }
             Label {
                 Layout.fillWidth: true
                 visible: root.errorMessage !== ""
                 text: root.errorMessage
-                color: "#c45656"
+                color: "#ac3434"
                 wrapMode: Text.Wrap
             }
             Button {
                 id: loginButton
+                Layout.topMargin: 10
                 Layout.fillWidth: true
-                Layout.preferredHeight: 42
+                Layout.preferredHeight: 48
                 text: root.submitting ? "正在登录…" : "登录"
                 enabled: !root.submitting
-                contentItem: Text { text: loginButton.text; color: "white"; font.pixelSize: 14; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                background: Rectangle { radius: 8; color: !loginButton.enabled ? "#8dc8e5" : loginButton.down ? "#2186ba" : loginButton.hovered ? "#3aa5de" : "#2999d5" }
+                contentItem: Text {
+                    text: loginButton.text
+                    color: "#fff9e9"
+                    font.pixelSize: 19
+                    font.bold: true
+                    font.letterSpacing: 3
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+                background: Rectangle {
+                    radius: 8
+                    color: !loginButton.enabled ? "#799588" : loginButton.down ? "#15382b" : loginButton.hovered ? "#30664f" : "#1e4d39"
+                }
                 onClicked: root.login()
-            }
-            Label {
-                Layout.alignment: Qt.AlignHCenter
-                text: "开发预览（不登录）"
-                font.pixelSize: 12
-                color: "#909399"
-            }
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                enabled: !root.submitting
-                Button { text: "预览读者端"; flat: true; onClicked: root.previewRequested("reader") }
-                Button { text: "预览管理端"; flat: true; onClicked: root.previewRequested("admin") }
             }
         }
     }

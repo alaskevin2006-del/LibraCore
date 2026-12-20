@@ -8,6 +8,7 @@ Page {
     id: readerBooksPage
     // 发送完整图书数据，页面跳转交给 ReaderHome。
     signal bookRequested(var book)
+    signal refreshRequested()
 
     // 页面创建完成后，显示全部图书
     Component.onCompleted: {
@@ -56,7 +57,7 @@ Page {
                 }
                 ScrollView {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260)
+                    Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260, Math.max(48, readerBooksPage.height - 325))
                     clip: true
                     Column {
                         id: categoryColumn
@@ -158,6 +159,31 @@ Page {
                         readerBooksPage.activeCategory = ""
                         searchInput.text = ""
                         readerBooksPage.searchBooks("")
+                    }
+                }
+                Button {
+                    id: refreshButton
+                    enabled: !booksApi.loading && !categoryApi.loading && !nextBatch.running && !categoryNext.running
+                    text: enabled ? "刷新" : "正在加载…"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: resetButton.Layout.preferredHeight
+                    contentItem: Text {
+                        text: refreshButton.text
+                        color: "#536b60"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: refreshButton.hovered ? "#e2ede1" : "#f6f8f3"
+                        border.color: "#dce6da"
+                    }
+                    onClicked: {
+                        readerBooksPage.refreshRequested()
+                        readerBooksPage.searchBooks(readerBooksPage.activeKeyword)
+                        readerBooksPage.categories = []
+                        categoryApi.search("", 1, 100)
                     }
                 }
             }

@@ -45,7 +45,6 @@ Page {
         spacing: 16
         Label { text: root.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
         Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; visible: !root.previewMode; enabled: !root.loading; onClicked: root.refreshRequested() }
-        Label { text: "读者服务 / 我的借阅"; font.pixelSize: 12; color: "#62736b" }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 130

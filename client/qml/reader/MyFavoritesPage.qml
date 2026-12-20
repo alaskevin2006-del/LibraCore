@@ -8,25 +8,20 @@ Page {
     id: root
     property var favoriteStore: null
     property string keyword: ""
-    property int currentPage: 1
-    readonly property int totalPages: Math.max(1, Math.ceil(filteredBooks.length / 6))
-    onTotalPagesChanged: currentPage = Math.min(currentPage, totalPages)
     readonly property var books: favoriteStore ? favoriteStore.books : []
     readonly property var filteredBooks: books.filter(function(book) {
         let query = keyword.trim().toLowerCase()
         return String(book.title || "").toLowerCase().includes(query)
     })
 
-    // 和大厅一样，用 ListModel 把当前页图书交给公共网格。
+    // 网格支持垂直滚动，直接展示全部筛选结果。
     ListModel { id: visibleBooks }
     function updateVisibleBooks() {
         visibleBooks.clear()
-        let pageBooks = filteredBooks.slice((currentPage - 1) * 6, currentPage * 6)
-        for (let book of pageBooks)
+        for (let book of filteredBooks)
             visibleBooks.append({ bookTitle: String(book.title || book.bookTitle || "暂无书名") })
     }
     onFilteredBooksChanged: updateVisibleBooks()
-    onCurrentPageChanged: updateVisibleBooks()
     Component.onCompleted: updateVisibleBooks()
 
     signal bookRequested(var book)
@@ -36,7 +31,16 @@ Page {
         anchors.fill: parent
         anchors.margins: 0
         spacing: 16
-        Label { text: "读者服务 / 我的收藏"; color: "#62736b"; font.pixelSize: 12 }
+        Button {
+            text: root.favoriteStore && root.favoriteStore.refreshing ? "正在加载…" : "刷新收藏记录"
+            enabled: !!root.favoriteStore && !root.favoriteStore.refreshing
+            onClicked: root.favoriteStore.refresh()
+        }
+        Label {
+            text: root.favoriteStore ? root.favoriteStore.refreshError : ""
+            visible: text !== ""
+            color: "#ac3434"
+        }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 130
@@ -72,7 +76,7 @@ Page {
                         placeholderTextColor: "#62736b"
                         leftPadding: 12
                         background: Rectangle { radius: 6; color: "#fffefa"; border.color: searchInput.activeFocus ? "#305e4d" : "#dce6da" }
-                        onAccepted: { root.keyword = text; root.currentPage = 1 }
+                        onAccepted: root.keyword = text
                     }
                     Button {
                         id: searchButton
@@ -81,7 +85,7 @@ Page {
                         Layout.preferredHeight: 34
                         contentItem: Text { text: searchButton.text; color: "#fffefa"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         background: Rectangle { radius: 6; color: searchButton.down ? "#214637" : searchButton.hovered ? "#467961" : "#305e4d" }
-                        onClicked: { root.keyword = searchInput.text; root.currentPage = 1 }
+                        onClicked: root.keyword = searchInput.text
                     }
                     Button {
                         id: resetButton
@@ -90,7 +94,7 @@ Page {
                         Layout.preferredHeight: 34
                         contentItem: Text { text: resetButton.text; color: "#203f36"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
                         background: Rectangle { radius: 6; color: resetButton.hovered ? "#e2ede1" : "#fffefa"; border.color: "#dce6da" }
-                        onClicked: { searchInput.clear(); root.keyword = ""; root.currentPage = 1 }
+                        onClicked: { searchInput.clear(); root.keyword = "" }
                     }
                 }
                 Label { text: "共 " + root.filteredBooks.length + " 本图书"; color: "#62736b"; font.pixelSize: 12 }
@@ -99,8 +103,6 @@ Page {
         RowLayout {
             Layout.fillWidth: true
             Label { text: "已收藏图书"; font.pixelSize: 17; color: "#203f36" }
-            Item { Layout.fillWidth: true }
-            Label { text: "第 " + root.currentPage + " 页"; color: "#62736b"; font.pixelSize: 12 }
         }
         BookGridView {
             id: grid
@@ -108,14 +110,8 @@ Page {
             Layout.fillHeight: true
             bookModel: visibleBooks
             onBookClicked: function(index) {
-                root.bookRequested(root.filteredBooks[(root.currentPage - 1) * 6 + index])
+                root.bookRequested(root.filteredBooks[index])
             }
-        }
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            Button { text: "上一页"; enabled: root.currentPage > 1; onClicked: { root.currentPage-- } }
-            Label { text: root.currentPage + " / " + root.totalPages }
-            Button { text: "下一页"; enabled: root.currentPage < root.totalPages; onClicked: { root.currentPage++ } }
         }
 
     }
