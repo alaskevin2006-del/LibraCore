@@ -1,0 +1,29 @@
+{
+  "tested_at_utc": "2026-12-08T00:28:10.599365+00:00",
+  "base_url": "https://124.221.230.69:18444",
+  "tls_verified": true,
+  "passed": 15,
+  "checks": [
+    "HTTPS liveness and readiness",
+    "login route exists (not 404)",
+    "migrated administrator and reader can login",
+    "reader cannot perform administrator operations",
+    "legacy catalog remains visible",
+    "legacy loan history retained",
+    "admin creates reader, book and physical copy",
+    "public concurrent borrow has one winner",
+    "new timestamps are UTC and current",
+    "return, ownership and active-loan guards",
+    "statistics, overdue and export available",
+    "favorites persist without duplicates",
+    "announcement publish edit and archive with permissions",
+    "password rotation revokes every session",
+    "QA fixtures archived and sessions revoked"
+  ],
+  "fixtures": {
+    "book_id": "17",
+    "reader_id": "1000003",
+    "loan_id": "4",
+    "state": "archived/disabled/returned"
+  }
+}
