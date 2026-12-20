@@ -55,7 +55,7 @@ Page {
             y: 24
             spacing: 20
 
-            Label { text: detailPage.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            Label { text: detailPage.favoriteStore && detailPage.favoriteStore.refreshError || detailPage.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Button {
                 text: "← 返回" + detailPage.returnLabel
                 flat: true
@@ -172,7 +172,7 @@ Page {
                                     border.width: 1
                                 }
                                 text: detailPage.favoriteStore && detailPage.favoriteStore.contains(detailPage.book) ? "已收藏 · 取消收藏" : "加入收藏"
-                                enabled: detailPage.favoriteStore !== null && detailPage.book.id !== undefined && detailPage.book.id !== null
+                                enabled: detailPage.favoriteStore !== null && !detailPage.favoriteStore.refreshing && detailPage.book.id !== undefined && detailPage.book.id !== null
                                 onClicked: detailPage.favoriteStore.toggle(detailPage.book)
                             }
                         }
