@@ -16,7 +16,7 @@ RowLayout {
         id: searchInput
 
         Layout.fillWidth: true
-        placeholderText: "请输入书名或 ISBN"
+        placeholderText: "搜索书名、作者或 ISBN"
 
         // 按回车搜索
         onAccepted: root.searchRequested(text.trim())

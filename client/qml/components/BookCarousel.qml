@@ -86,7 +86,14 @@ Item {
                 height: parent.height
                 radius: 10
                 // || 在未提供有效颜色值时使用默认色。
-                color: card.modelData.color || "#dce6ed"
+                color: card.modelData.color || "#e2ede1"
+                gradient: card.index === carousel.currentIndex ? featuredGradient : null
+                Gradient {
+                    id: featuredGradient
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.25; color: "#e2eddf" }
+                    GradientStop { position: 1; color: "#f5eed5" }
+                }
 
                 // 预留图片入口。外部传入 imageSource 后自动显示，无需修改组件。
                 // 图片内缩，避免矩形图片覆盖外层卡片的圆角。
@@ -110,8 +117,10 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                     text: card.modelData.title || "推荐图书"
-                    font.pixelSize: 22
-                    color: "#303133"
+                    font.family: "SimSun"
+                    font.bold: true
+                    font.pixelSize: card.index === carousel.currentIndex ? 36 : 23
+                    color: "#203f36"
                     // 未配置图片或加载失败时，保留文字占位。
                     visible: bannerImage.status !== Image.Ready
                 }
@@ -154,7 +163,7 @@ Item {
                         width: 24
                         height: 4
                         radius: 2
-                        color: indicator.index === cardList.currentIndex ? "#409eff" : "#dcdfe6"
+                        color: indicator.index === cardList.currentIndex ? "#305e4d" : "#dce6da"
                     }
                 }
                 // 设置当前下标后，PathView 自动把对应卡片移到中间。
@@ -167,7 +176,7 @@ Item {
     Text {
         anchors.centerIn: parent
         text: "暂无推荐内容"
-        color: "#909399"
+        color: "#62736b"
         visible: carousel.banners.length === 0
     }
 }

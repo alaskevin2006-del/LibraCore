@@ -51,7 +51,7 @@ Page {
                     Layout.fillWidth: true
                     implicitHeight: articleContent.implicitHeight + 64
                     radius: 12
-                    color: "white"
+                    color: "#fffefa"
 
                     ColumnLayout {
                         id: articleContent
@@ -68,8 +68,9 @@ Page {
                             text: announcementPage.title
                             textFormat: Text.PlainText
                             font.pixelSize: 24
+                            font.family: "SimSun"
                             font.bold: true
-                            color: "#303133"
+                            color: "#203f36"
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                         }
@@ -79,7 +80,7 @@ Page {
                             visible: announcementPage.publishTime.length > 0
                             text: "发布时间：" + announcementPage.publishTime
                             font.pixelSize: 12
-                            color: "#909399"
+                            color: "#62736b"
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.Wrap
                         }
@@ -87,7 +88,7 @@ Page {
                         Rectangle {
                             Layout.fillWidth: true
                             implicitHeight: 1
-                            color: "#ebeef5"
+                            color: "#dce6da"
                         }
 
                         Label {
@@ -97,7 +98,7 @@ Page {
                                   ? announcementPage.bodyText : "暂无公告正文"
                             textFormat: Text.PlainText
                             font.pixelSize: 15
-                            color: "#606266"
+                            color: "#536b60"
                             wrapMode: Text.Wrap
                             lineHeight: 1.7
                         }

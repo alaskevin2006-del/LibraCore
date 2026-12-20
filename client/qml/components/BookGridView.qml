@@ -45,6 +45,7 @@ Item {
                 // 格子四周各留 10，卡片之间就有 20 的间隔。
                 anchors.margins: 10
                 bookTitle: bookItem.bookTitle
+                coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][bookItem.index % 4]
 
                 // 暂不绑定封面字段，显示 BookCard 内部的缺图占位。
                 // 后续确认接口的封面字段后，再把地址传给 coverSource。
@@ -64,7 +65,7 @@ Item {
     Label {
         anchors.centerIn: parent
         text: "没有找到符合条件的图书"
-        color: "#909399"
+        color: "#62736b"
         visible: grid.count === 0
     }
 }

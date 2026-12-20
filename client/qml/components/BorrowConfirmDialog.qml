@@ -11,7 +11,7 @@ Dialog {
     modal: true
     width: Math.min(440, parent.width - 32)
     anchors.centerIn: parent
-    background: Rectangle { color: "white"; radius: 12; border.color: "#e4e8ef" }
+    background: Rectangle { color: "#fffefa"; radius: 12; border.color: "#dce6da" }
     contentItem: ColumnLayout {
         spacing: 16
         Label { Layout.fillWidth: true; text: "即将借阅：《" + (root.book.title || "暂无书名") + "》"; textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 16 }
@@ -26,8 +26,8 @@ Dialog {
             text: root.previewMode ? "确认模拟借阅" : "确认借阅"
             enabled: !root.submitting && Number(root.book.available_copies) > 0
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-            contentItem: Text { text: confirmButton.text; color: "white"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-            background: Rectangle { radius: 8; color: confirmButton.enabled ? "#2999d5" : "#a0cfff" }
+            contentItem: Text { text: confirmButton.text; color: "#fffefa"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            background: Rectangle { radius: 8; color: confirmButton.enabled ? "#305e4d" : "#91ac9a" }
         }
     }
 }

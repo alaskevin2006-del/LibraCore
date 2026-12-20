@@ -30,30 +30,30 @@ Page {
     Component.onCompleted: updateVisibleBooks()
 
     signal bookRequested(var book)
-    background: Rectangle { color: "#f7f7f9" }
+    background: Rectangle { color: "#f6f8f3" }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 0
         spacing: 16
-        Label { text: "读者服务 / 我的收藏"; color: "#909399"; font.pixelSize: 12 }
+        Label { text: "读者服务 / 我的收藏"; color: "#62736b"; font.pixelSize: 12 }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 130
             radius: 12
-            color: "white"
+            color: "#e2ede1"
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 12
-                Label { Layout.alignment: Qt.AlignHCenter; text: "我的收藏"; font.pixelSize: 23; color: "#303133"; font.bold: true }
-                Label { text: "把喜欢的故事，留在触手可及的地方。"; font.pixelSize: 12; color: "#909399" }
+                Label { Layout.alignment: Qt.AlignHCenter; text: "我的收藏"; font.pixelSize: 27; color: "#203f36"; font.family: "SimSun"; font.bold: true }
+                Label { text: "把喜欢的故事，留在触手可及的地方。"; font.pixelSize: 12; color: "#62736b" }
             }
         }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: searchPanel.implicitHeight + 40
             radius: 12
-            color: "white"
+            color: "#fffefa"
             ColumnLayout {
                 id: searchPanel
                 anchors.fill: parent
@@ -68,10 +68,10 @@ Page {
                         Layout.preferredHeight: 34
                         placeholderText: "输入书名，寻找下一本好书"
                         font.pixelSize: 12
-                        color: "#303133"
-                        placeholderTextColor: "#909399"
+                        color: "#203f36"
+                        placeholderTextColor: "#62736b"
                         leftPadding: 12
-                        background: Rectangle { radius: 6; color: "white"; border.color: searchInput.activeFocus ? "#409eff" : "#dce3de" }
+                        background: Rectangle { radius: 6; color: "#fffefa"; border.color: searchInput.activeFocus ? "#305e4d" : "#dce6da" }
                         onAccepted: { root.keyword = text; root.currentPage = 1 }
                     }
                     Button {
@@ -79,8 +79,8 @@ Page {
                         text: "搜索"
                         Layout.preferredWidth: 57
                         Layout.preferredHeight: 34
-                        contentItem: Text { text: searchButton.text; color: "white"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        background: Rectangle { radius: 6; color: searchButton.down ? "#337ecc" : searchButton.hovered ? "#66b1ff" : "#409eff" }
+                        contentItem: Text { text: searchButton.text; color: "#fffefa"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle { radius: 6; color: searchButton.down ? "#214637" : searchButton.hovered ? "#467961" : "#305e4d" }
                         onClicked: { root.keyword = searchInput.text; root.currentPage = 1 }
                     }
                     Button {
@@ -88,19 +88,19 @@ Page {
                         text: "重置"
                         Layout.preferredWidth: 57
                         Layout.preferredHeight: 34
-                        contentItem: Text { text: resetButton.text; color: "#303133"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        background: Rectangle { radius: 6; color: resetButton.hovered ? "#ecf5ff" : "white"; border.color: "#ebeef5" }
+                        contentItem: Text { text: resetButton.text; color: "#203f36"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle { radius: 6; color: resetButton.hovered ? "#e2ede1" : "#fffefa"; border.color: "#dce6da" }
                         onClicked: { searchInput.clear(); root.keyword = ""; root.currentPage = 1 }
                     }
                 }
-                Label { text: "共 " + root.filteredBooks.length + " 本图书"; color: "#909399"; font.pixelSize: 12 }
+                Label { text: "共 " + root.filteredBooks.length + " 本图书"; color: "#62736b"; font.pixelSize: 12 }
             }
         }
         RowLayout {
             Layout.fillWidth: true
-            Label { text: "已收藏图书"; font.pixelSize: 17; color: "#303133" }
+            Label { text: "已收藏图书"; font.pixelSize: 17; color: "#203f36" }
             Item { Layout.fillWidth: true }
-            Label { text: "第 " + root.currentPage + " 页"; color: "#909399"; font.pixelSize: 12 }
+            Label { text: "第 " + root.currentPage + " 页"; color: "#62736b"; font.pixelSize: 12 }
         }
         BookGridView {
             id: grid

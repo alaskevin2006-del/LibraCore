@@ -8,7 +8,8 @@ Rectangle {
     implicitWidth: 480
     implicitHeight: 132
     radius: 10
-    color: hover.hovered ? "white" : "transparent"
+    color: hover.hovered ? "#eef3eb" : "#fffefa"
+    property color coverColor: "#e2ede1"
 
     property string announcementId: ""
     property url coverSource: ""
@@ -24,7 +25,7 @@ Rectangle {
     Keys.onReturnPressed: announcementRequested(announcementId)
     Keys.onSpacePressed: announcementRequested(announcementId)
     border.width: activeFocus ? 1 : 0
-    border.color: "#409eff"
+    border.color: "#305e4d"
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: card.announcementRequested(card.announcementId) }
@@ -38,7 +39,7 @@ Rectangle {
             Layout.preferredWidth: 120
             Layout.preferredHeight: 86
             radius: 6
-            color: "#e4e9ed"
+            color: card.coverColor
 
             // 暂时不提供图片时显示占位文字；图片路径由首页传入。
             Image {
@@ -53,7 +54,7 @@ Rectangle {
             Text {
                 anchors.centerIn: parent
                 text: "公告封面"
-                color: "#909399"
+                color: "#62736b"
                 font.pixelSize: 12
                 visible: cover.status !== Image.Ready
             }
@@ -67,8 +68,10 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 text: card.title
-                font.pixelSize: 15
-                color: "#303133"
+                font.pixelSize: 18
+                font.family: "SimSun"
+                font.bold: true
+                color: "#203f36"
                 // 标题一行显示，放不下的部分变成省略号。
                 elide: Text.ElideRight
             }
@@ -76,7 +79,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: card.summary
                 font.pixelSize: 12
-                color: "#606266"
+                color: "#536b60"
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
@@ -85,8 +88,9 @@ Rectangle {
             Label {
                 Layout.fillWidth: true
                 text: card.publishTime
-                font.pixelSize: 11
-                color: "#909399"
+                font.pixelSize: 13
+                font.family: "Georgia"
+                color: "#62736b"
                 elide: Text.ElideRight
             }
         }
