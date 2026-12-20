@@ -13,6 +13,19 @@ Page {
     property string keyword: ""
     property string statusFilter: "全部"
     readonly property int activeCount: loans.filter(loan => loan.status === "active").length
+    property double nowTime: Date.now()
+    function isOverdue(loan) {
+        return loan.status === "active" && typeof loan.due_at === "string"
+            && new Date(loan.due_at).getTime() < root.nowTime
+    }
+    readonly property int overdueCount: loans.filter(loan => root.isOverdue(loan)).length
+    Timer {
+        interval: 60000
+        running: root.visible
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.nowTime = Date.now()
+    }
     readonly property var filteredLoans: loans.filter(function(loan) {
         let matchesStatus = statusFilter === "全部"
             || (statusFilter === "借阅中" && loan.status === "active")
@@ -51,12 +64,29 @@ Page {
             color: "#62736b"
             font.pixelSize: 12
         }
+        Rectangle {
+            visible: root.overdueCount > 0
+            Layout.fillWidth: true
+            implicitHeight: 40
+            radius: 8
+            color: "#fce6e5"
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                text: "您有 " + root.overdueCount + " 本图书已逾期，请尽快归还。"
+                color: "#ac3434"
+                font.pixelSize: 14
+                font.bold: true
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
             spacing: 18
             Repeater {
                 model: [ { title: "总借阅数", count: root.loans.length },
                          { title: "借阅中", count: root.activeCount },
+                         { title: "已逾期", count: root.overdueCount },
                          { title: "已归还", count: root.loans.filter(loan => loan.status === "returned").length } ]
                 delegate: Rectangle {
                     required property var modelData
@@ -64,12 +94,12 @@ Page {
                     Layout.fillWidth: true
                     implicitHeight: 100
                     radius: 12
-                    color: ["#e2ede1", "#e1edee", "#f6ead3"][index]
+                    color: ["#e2ede1", "#e1edee", "#fce6e5", "#f6ead3"][index]
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 20
-                        Label { text: modelData.title; font.pixelSize: 12; color: "#536b60" }
-                        Label { text: modelData.count; font.family: "Georgia"; font.bold: true; font.pixelSize: 27; color: ["#305e4d", "#426e77", "#987243"][index] }
+                        Label { text: modelData.title; font.pixelSize: 15; color: "#536b60" }
+                        Label { text: modelData.count; font.family: "Georgia"; font.bold: true; font.pixelSize: 30; color: ["#305e4d", "#426e77", "#ac3434", "#987243"][index] }
                     }
                 }
             }
@@ -159,12 +189,14 @@ Page {
                     delegate: Item {
                         id: loanRow
                         required property var modelData
+                        readonly property bool overdue: root.isOverdue(modelData)
+                        readonly property string statusText: overdue ? "已逾期" : modelData.status === "active" ? "借阅中" : "已归还"
                         width: records.width
                         height: 54
                         Row {
                             anchors.fill: parent
                             Repeater {
-                                model: [loanRow.modelData.book_title || "暂无书名", root.displayDate(loanRow.modelData.borrowed_at), root.displayDate(loanRow.modelData.due_at), root.displayDate(loanRow.modelData.returned_at), loanRow.modelData.status === "active" ? "借阅中" : "已归还"]
+                                model: [loanRow.modelData.book_title || "暂无书名", root.displayDate(loanRow.modelData.borrowed_at), root.displayDate(loanRow.modelData.due_at), root.displayDate(loanRow.modelData.returned_at), loanRow.statusText]
                                 delegate: Label {
                                     required property var modelData
                                     required property int index
@@ -177,7 +209,7 @@ Page {
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     font.pixelSize: 12
-                                    color: "#536b60"
+                                    color: loanRow.overdue && (index === 2 || index === 4) ? "#ac3434" : "#536b60"
                                 }
                             }
                             Button {
