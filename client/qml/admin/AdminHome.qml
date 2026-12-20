@@ -4,14 +4,12 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
 
-// 导航与页面容器，继续复用已扩展的 ReaderNavigation
 Page {
-    id: adminHome
-    // 通知主窗口退出登录
+    id: admin_home
     signal logoutRequested()
-    property string currentSection: "home"
-    readonly property var activePage: pageLoader.item
-    readonly property bool childSaving: activePage ? Boolean(activePage.saving) : false
+    property string now_section: "home" // 当前选中的栏目，最开始在“管理首页”页面
+    readonly property var now_page: page_loader.item // Loader 加载出来的对象（即当前页面），通过 pageLoader.item 拿到
+    readonly property bool page_saving: now_page ? Boolean(now_page.saving) : false // 是否在保存，保存时不能切换页面
     background: Rectangle { color: "#f5f6f8" }
     palette.window: "#f5f6f8"
     palette.windowText: "#303133"
@@ -22,70 +20,66 @@ Page {
     palette.highlight: "#409eff"
     palette.highlightedText: "white"
 
-    function openPage(section) {
-        if (childSaving || section === currentSection) return
-        currentSection = section
+    function open_page(section) { // 页面切换
+        if (page_saving || section === now_section) return
+        now_section = section // 更新 now_section，Loader 的 sourceComponent 重新求值
     }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
-        ReaderNavigation {
+        ReaderNavigation { // 导航条
             Layout.fillWidth: true
-            currentPage: adminHome.currentSection
+            currentPage: admin_home.now_section
             displayName: "管理员"
             showAccountMenu: true
-            enabled: !adminHome.childSaving
+            enabled: !admin_home.page_saving
             navigationItems: [
                 { key: "home", label: "管理首页" },
                 { key: "books", label: "图书管理" },
                 { key: "readers", label: "读者管理" },
                 { key: "loans", label: "借阅管理" }
             ]
-            onPageRequested: function(section) { adminHome.openPage(section) }
-            // 处理退出登录请求
+            // section 收到 "readers"，传给 openPage()
+            onPageRequested: function(section) { admin_home.open_page(section) }
             onAccountRequested: function(action) {
-                if (action === "logout" && !adminHome.childSaving) {
-                    adminHome.logoutRequested()
+                if (action === "logout" && !admin_home.page_saving) {
+                    admin_home.logoutRequested()
                 }
             }
         }
-        Button {
-            text: "退出登录"
-            enabled: !adminHome.childSaving
-            onClicked: adminHome.logoutRequested()
-        }
-        Loader {
-            id: pageLoader
+
+        Loader { // 切换页面,currentsection变化才创建新页面，component作为模版传给Loader来实例化
+            id: page_loader
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: 20
-            sourceComponent: {
-                if (adminHome.currentSection === "books") return booksComponent
-                if (adminHome.currentSection === "readers") return readersComponent
-                if (adminHome.currentSection === "loans") return loansComponent
-                return homeComponent
+            sourceComponent: { // 绑定
+                if (admin_home.now_section === "books") return book_part
+                if (admin_home.now_section === "readers") return reader_part
+                if (admin_home.now_section === "loans") return loan_part
+                return home_part
             }
         }
     }
-    Component {
-        id: homeComponent
-        AdminIndexPage {
-            onSectionRequested: function(section) { adminHome.openPage(section) }
+    Component { // 定义模版（怎么创建一页）
+        id: home_part
+        AdminStart {
+            onGo_section: function(section) { admin_home.open_page(section) }
         }
     }
     Component {
-        id: booksComponent
-        AdminBooksPage { background: Rectangle { color: "white"; radius: 12 } }
+        id: book_part
+        BookPage { background: Rectangle { color: "white"; radius: 12 } }
     }
     Component {
-        id: readersComponent
-        AdminReadersPage {
+        id: reader_part
+        ReaderPage {
             background: Rectangle { color: "white"; radius: 12 }
         }
     }
     Component {
-        id: loansComponent
-        AdminLoansPage {
+        id: loan_part
+        LoanPage {
             background: Rectangle { color: "white"; radius: 12 }
         }
     }

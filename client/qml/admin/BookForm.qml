@@ -1,0 +1,216 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+AdminDialog {
+    id: editor
+
+    property bool saving: false
+    property bool can_edit: false
+    property string error_message: ""
+    property var categories: []
+    property var old_book: null
+    readonly property bool editing: old_book !== null
+
+    signal submitted(var body)
+
+    width: Math.min(620, parent.width - 30)
+    height: Math.min(540, parent.height - 30)
+    closePolicy: Popup.NoAutoClose
+    title: editing ? "编辑图书资料" : "新增图书"
+
+    function set_kinds(value) {
+        kind_input.model = categories
+        kind_input.currentIndex = categories.indexOf(value)
+        kind_input.editText = value
+    }
+
+    // 分类列表可能在表单打开后才读完，更新选项时保留已输入的内容。
+    onCategoriesChanged: if (visible) set_kinds(kind_input.editText)
+
+    function open_book(book) {
+        old_book = book
+        error_message = ""
+        const fields = book ?? ({})
+        title_input.text = fields.title ?? ""
+        author_input.text = fields.author ?? ""
+        isbn_input.text = fields.isbn ?? ""
+        publisher_input.text = fields.publisher ?? ""
+        set_kinds(fields.category ?? "")
+        const original_date = String(fields.published_on ?? "")
+        date_input.text = /^\d{4}-\d{2}-\d{2}$/.test(original_date) ? original_date : ""
+        date_input.old_text = date_input.text
+        description_input.text = fields.description ?? ""
+        open()
+    }
+
+    function text_or_null(text) {
+        const value = text.trim()
+        return value === "" ? null : value
+    }
+
+    function changed_fields(body) {
+        const changes = {}
+        for (const key of Object.keys(body)) {
+            // 日期框没改过就跳过，避免把没收到的旧日期清空。
+            if (key === "published_on" && date_input.text === date_input.old_text)
+                continue
+            let before = old_book[key] ?? null
+            if (typeof before === "string")
+                before = text_or_null(before)
+            if (body[key] !== before)
+                changes[key] = body[key]
+        }
+        return changes
+    }
+
+    function submit() {
+        if (saving || (editing && !can_edit))
+            return
+        error_message = ""
+        const title = title_input.text.trim()
+        const author = author_input.text.trim()
+        if (title === "" || author === "") {
+            error_message = "请填写书名和作者"
+            return
+        }
+        const date_text = date_input.text.trim()
+        if (date_text !== "") {
+            const date = new Date(date_text + "T00:00:00Z")
+            if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== date_text || date_text.startsWith("0000")) {
+                error_message = "请输入有效的出版日期，格式为 YYYY-MM-DD"
+                return
+            }
+        }
+        if (description_input.text.length > 2000) {
+            error_message = "简介最多 2000 字符"
+            return
+        }
+        const category = text_or_null(kind_input.editText)
+        if (category !== null && category.length > 100) {
+            error_message = "分类最多 100 个字符"
+            return
+        }
+
+        const body = {
+            title: title,
+            author: author,
+            isbn: text_or_null(isbn_input.text),
+            publisher: text_or_null(publisher_input.text),
+            category: category,
+            published_on: date_text || null,
+            description: text_or_null(description_input.text)
+        }
+        const payload = editing ? changed_fields(body) : body
+        if (Object.keys(payload).length === 0) {
+            error_message = "没有修改内容"
+            return
+        }
+        submitted(payload)
+    }
+
+    contentItem: ScrollView {
+        id: form_scroll
+        clip: true
+        contentWidth: availableWidth
+
+        ColumnLayout {
+            width: form_scroll.availableWidth
+            spacing: 8
+
+            GridLayout {
+                columns: 2
+                Layout.fillWidth: true
+
+                Label { text: "书名 *" }
+                AdminField {
+                    id: title_input
+                    Layout.fillWidth: true
+                    maximumLength: 255
+                    readOnly: editor.saving
+                }
+                Label { text: "作者 *" }
+                AdminField {
+                    id: author_input
+                    Layout.fillWidth: true
+                    maximumLength: 255
+                    readOnly: editor.saving
+                }
+                Label { text: "ISBN" }
+                AdminField {
+                    id: isbn_input
+                    Layout.fillWidth: true
+                    maximumLength: 20
+                    readOnly: editor.saving
+                }
+                Label { text: "出版社" }
+                AdminField {
+                    id: publisher_input
+                    Layout.fillWidth: true
+                    maximumLength: 255
+                    readOnly: editor.saving
+                }
+                Label { text: "分类" }
+                ComboBox {
+                    id: kind_input
+                    Layout.fillWidth: true
+                    editable: true
+                    enabled: !editor.saving
+                    validator: RegularExpressionValidator { regularExpression: /.{0,100}/ }
+                }
+                Item {}
+                Label {
+                    Layout.fillWidth: true
+                    text: "可选择已有分类，也可输入新分类或留空"
+                    color: "#909399"
+                    wrapMode: Text.Wrap
+                }
+                Label { text: "出版日期" }
+                AdminField {
+                    id: date_input
+                    property string old_text: ""
+                    Layout.fillWidth: true
+                    maximumLength: 10
+                    placeholderText: "YYYY-MM-DD，可留空"
+                    readOnly: editor.saving
+                }
+                Label { text: "简介"; Layout.alignment: Qt.AlignTop }
+                TextArea {
+                    id: description_input
+                    textFormat: TextEdit.PlainText
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 120
+                    wrapMode: TextEdit.Wrap
+                    readOnly: editor.saving
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                text: editor.error_message
+                visible: text !== ""
+                color: "#b3261e"
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+    footer: DialogButtonBox {
+        alignment: Qt.AlignRight
+        padding: 12
+        background: Rectangle { color: "transparent" }
+
+        AdminButton {
+            text: "取消"
+            enabled: !editor.saving
+            onClicked: editor.close()
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+        }
+        AdminButton {
+            main_button: true
+            text: editor.saving ? "保存中…" : "保存"
+            enabled: !editor.saving && (!editor.editing || editor.can_edit)
+            onClicked: editor.submit()
+            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+        }
+    }
+}

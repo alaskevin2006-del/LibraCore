@@ -6,57 +6,56 @@ import QtQuick.Dialogs
 import LibraCore.Network 1.0
 import client
 
-// CSV 导入：先完整校验，再依次调用已约定的书目新增接口。
+// 先检查整个文件，管理员确认后再逐条新增书目。
 Page {
     id: page
-    signal backRequested()
+    signal go_back()
     property var rows: []
-    property var previewRow: null
+    property var look_row: null
     property string message: "请选择需要导入的图书文件"
-    property string requestId: ""
-    property int nextIndex: 0
-    property int confirmedCount: 0
+    property string request_id: ""
+    property int next_row: 0
+    property int imported_count: 0
     property bool running: false
     property bool attempted: false
-    property bool stopRequested: false
+    property bool want_stop: false
     readonly property bool saving: running
-    readonly property bool canImport: !running && !attempted && rows.length > 0
-    readonly property var fieldLabels: ({title:"书名",author:"作者",isbn:"ISBN",publisher:"出版社",category:"分类",published_on:"出版日期",description:"简介"})
+    readonly property bool can_import: !running && !attempted && rows.length > 0
+    readonly property var field_names: ({title:"书名",author:"作者",isbn:"ISBN",publisher:"出版社",category:"分类",published_on:"出版日期",description:"简介"})
     readonly property var fields: ["title", "author", "isbn", "publisher", "category", "published_on", "description"]
 
     AdminCsvReader { id: reader }
     AdminCsvWriter { id: writer }
 
-    // 支持逗号、双引号转义、引号内换行、CRLF 和 LF。
-    // 解析失败立即停止，避免错误地拆分字段。
-    function parseCsv(text) {
+    // 引号里的逗号和换行属于当前这列，不能用它们拆开数据。
+    function split_csv(text) {
         let records = []
         let record = []
         let field = ""
         let quoted = false
         let closed = false
         for (let i = 0; i < text.length; i++) {
-            let c = text[i]
+            let character = text[i]
             if (quoted) {
-                if (c === '"') {
+                if (character === '"') {
                     if (text[i + 1] === '"') { field += '"'; i++ }
                     else { quoted = false; closed = true }
-                } else field += c
-            } else if (c === ',' || c === '\r' || c === '\n') {
+                } else field += character
+            } else if (character === ',' || character === '\r' || character === '\n') {
                 record.push(field)
                 field = ""
                 closed = false
-                if (c !== ',') {
+                if (character !== ',') {
                     records.push(record)
                     record = []
-                    if (c === '\r' && text[i + 1] === '\n') i++
+                    if (character === '\r' && text[i + 1] === '\n') i++
                 }
             } else if (closed) {
                 throw new Error("结束引号后只能是逗号或换行（记录 " + (records.length + 1) + "）")
-            } else if (c === '"') {
+            } else if (character === '"') {
                 if (field !== "") throw new Error("引号位置错误（记录 " + (records.length + 1) + "）")
                 quoted = true
-            } else field += c
+            } else field += character
         }
         if (quoted) throw new Error("CSV 引号没有闭合")
         if (record.length > 0 || field !== "" || closed) {
@@ -66,12 +65,12 @@ Page {
         return records
     }
 
-    // 按 OpenAPI BookCreate 检查字段。只允许新增书目，不导入 ID 或库存。
-    function validateCsv(records) {
+    // 把表头换成新增请求用的字段名，再检查每行内容。
+    function check_csv(records) {
         if (records.length === 0) throw new Error("文件为空")
         let header = records[0].map(function(s) {
             let name = s.trim()
-            for (let key of fields) if (fieldLabels[key] === name) return key
+            for (let key of fields) if (field_names[key] === name) return key
             return name
         })
         let columns = new Set()
@@ -94,14 +93,13 @@ Page {
             for (let j = 0; j < header.length; j++) {
                 let key = header[j]
                 let value = values[j].trim()
-                if (value.length > limits[key]) throw new Error(prefix + fieldLabels[key] + " 超过长度限制")
+                if (value.length > limits[key]) throw new Error(prefix + field_names[key] + " 超过长度限制")
                 if (value !== "" || key === "title" || key === "author") body[key] = value
             }
             if (!body.title || !body.author) throw new Error(prefix + "书名和作者不能为空")
             if (body.published_on) {
-                let date = body.published_on
-                let parsed = new Date(date + "T00:00:00Z")
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith("0000") || isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date)
+                const date = new Date(body.published_on + "T00:00:00Z")
+                if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== body.published_on || body.published_on.startsWith("0000"))
                     throw new Error(prefix + "出版日期必须是有效的 YYYY-MM-DD")
             }
             if (body.isbn) {
@@ -115,98 +113,97 @@ Page {
         return result
     }
 
-    function loadFile(url) {
+    function read_file(url) {
         if (running) return
         rows = []
         attempted = false
-        confirmedCount = 0
-        nextIndex = 0
+        imported_count = 0
+        next_row = 0
         let result = reader.read(url)
         if (result.error !== "") { message = result.error; return }
         try {
-            rows = validateCsv(parseCsv(result.text))
+            rows = check_csv(split_csv(result.text))
             message = "检查通过，共 " + rows.length + " 种图书，尚未导入"
-        } catch (error) { message = String(error.message || error) }
+        } catch (error) {
+            message = String(error.message || error)
+        }
     }
 
-    function setRowState(index, state) {
+    function set_state(index, state) {
         let updated = rows.slice()
         updated[index] = { number: rows[index].number, body: rows[index].body, state: state }
         rows = updated
     }
 
-    function startImport() {
-        if (!canImport) return
-        attempted = true
-        running = true
-        stopRequested = false
-        nextIndex = 0
-        confirmedCount = 0
-        submitNext()
-    }
-
-    function submitNext() {
-        if (!running || requestId !== "") return
-        if (nextIndex >= rows.length || stopRequested) {
+    function send_next() {
+        if (!running || request_id !== "") return
+        if (next_row >= rows.length || want_stop) {
             running = false
-            message = "成功导入 " + confirmedCount + " / " + rows.length + " 种图书；" + (nextIndex >= rows.length ? "本批导入结束" : "已停止，剩余图书未导入")
+            message = "成功导入 " + imported_count + " / " + rows.length + " 种图书；" + (next_row >= rows.length ? "本批导入结束" : "已停止，剩余图书未导入")
             return
         }
-        setRowState(nextIndex, "正在导入")
-        message = "正在导入第 " + (nextIndex + 1) + " / " + rows.length + " 条"
-        requestId = ApiClient.request("POST", "/api/v1/books", {}, rows[nextIndex].body, true)
+        set_state(next_row, "正在导入")
+        message = "正在导入第 " + (next_row + 1) + " / " + rows.length + " 条"
+        request_id = ApiClient.request("POST", "/api/v1/books", {}, rows[next_row].body, true)
     }
 
-    function validCreated(result) {
+    function start_import() {
+        if (!can_import) return
+        attempted = true
+        running = true
+        want_stop = false
+        next_row = 0
+        imported_count = 0
+        send_next()
+    }
+
+    function book_added(result) {
         let book = result.body ? result.body.data : null
         if (!result.ok || result.status !== 201 || !book) return false
-        let id = book.id
-        let valid = (typeof id === "string" && /^[1-9][0-9]*$/.test(id)) || (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
-        return valid && book.title === rows[nextIndex].body.title && book.author === rows[nextIndex].body.author
+        return !!book.id
     }
 
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
-            if (page.requestId === "" || id !== page.requestId) return
-            page.requestId = ""
-            if (page.validCreated(result)) {
-                page.setRowState(page.nextIndex, "导入成功")
-                page.confirmedCount++
-                page.nextIndex++
-                page.submitNext()
+            if (page.request_id === "" || id !== page.request_id) return
+            page.request_id = ""
+            if (page.book_added(result)) {
+                page.set_state(page.next_row, "导入成功")
+                page.imported_count++
+                page.next_row++
+                page.send_next()
                 return
             }
-            // 网络/JSON/5xx/异常成功响应可能已经写入，绝不自动重试。
+            // 回复出错时书目可能已经写入，先停下来让管理员核对。
             let uncertain = result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)
             let detail = result.code === "DUPLICATE_RESOURCE" ? "ISBN 或其他唯一信息重复" : result.status === 401 ? "需要管理员登录" : result.status === 403 ? "没有管理员权限" : (result.status === 404 || result.status === 405) ? "暂时无法新增图书，请联系系统管理员" : (result.message || "响应未确认")
-            page.setRowState(page.nextIndex, uncertain ? "结果未确认" : "导入失败")
+            page.set_state(page.next_row, uncertain ? "结果未确认" : "导入失败")
             page.running = false
-            page.message = "成功导入 " + page.confirmedCount + " 种图书；文件第 " + page.rows[page.nextIndex].number + " 条记录处停止：" + detail + "。请先核对图书列表，勿重复导入整批文件。"
+            page.message = "成功导入 " + page.imported_count + " 种图书；文件第 " + page.rows[page.next_row].number + " 条记录处停止：" + detail + "。请先核对图书列表，勿重复导入整批文件。"
         }
     }
 
     FileDialog {
-        id: openDialog
+        id: open_box
         title: "选择图书导入文件"
         fileMode: FileDialog.OpenFile
         nameFilters: ["CSV 文件 (*.csv)"]
-        onAccepted: page.loadFile(selectedFile)
+        onAccepted: page.read_file(selectedFile)
     }
     FileDialog {
-        id: templateDialog
+        id: make_box
         title: "保存导入模板"
         fileMode: FileDialog.SaveFile
         nameFilters: ["CSV 文件 (*.csv)"]
         defaultSuffix: "csv"
         onAccepted: {
-            let error = writer.save(selectedFile, page.fields.map(k => page.fieldLabels[k]).join(",") + "\r\n")
+            let error = writer.save(selectedFile, page.fields.map(k => page.field_names[k]).join(",") + "\r\n")
             page.message = error === "" ? "空白模板已保存" : error
         }
     }
-    // 点击预览行可以核对全部字段，而不只是书名和 ISBN。
     AdminDialog {
-        id: previewDialog
+        id: look_box
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(600, parent.width - 30)
@@ -220,14 +217,14 @@ Page {
                 readOnly: true
                 textFormat: TextEdit.PlainText
                 wrapMode: TextEdit.Wrap
-                text: page.previewRow ? page.fields.map(function(key) {
-                    return page.fieldLabels[key] + "：" + (page.previewRow.body[key] || "未填写")
+                text: page.look_row ? page.fields.map(function(key) {
+                    return page.field_names[key] + "：" + (page.look_row.body[key] || "未填写")
                 }).join("\n\n") : ""
             }
         }
     }
     AdminDialog {
-        id: confirmDialog
+        id: sure_box
         parent: Overlay.overlay
         anchors.centerIn: parent
         width: Math.min(520, parent.width - 30)
@@ -238,25 +235,25 @@ Page {
             wrapMode: Text.Wrap
             text: "将依次导入 " + page.rows.length + " 种图书。仅新增图书资料，不会增加实体馆藏或覆盖已有图书。若中途失败，此前成功导入的图书仍会保留。确认继续？"
         }
-        onAccepted: page.startImport()
+        onAccepted: page.start_import()
     }
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 20
         spacing: 12
-        AdminButton { text: "← 返回图书管理"; enabled: !page.running; onClicked: page.backRequested() }
+        AdminButton { text: "← 返回图书管理"; enabled: !page.running; onClicked: page.go_back() }
         Label { text: "批量导入图书"; font.pixelSize: 24; font.bold: true }
         Label { text: "1. 下载模板     2. 选择文件     3. 检查并导入"; color: "#2596ca" }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "使用 Excel 编辑导入模板，并保存为 UTF-8 CSV 文件（不支持直接读取 .xlsx）。每次最多导入 200 种图书，检查资料后再开始导入。导入只新增图书资料，馆藏需要另行添加。请使用专用导入模板，不要直接使用导出的清单。"; color: "#606266" }
         RowLayout {
             Layout.fillWidth: true
-            AdminButton { text: "下载导入模板"; enabled: !page.running; onClicked: templateDialog.open() }
-            AdminButton { text: "选择文件"; enabled: !page.running; onClicked: openDialog.open() }
-            AdminButton { text: "开始导入"; primaryAction: true; enabled: page.canImport; onClicked: confirmDialog.open() }
-            AdminButton { text: "停止导入"; enabled: page.running && !page.stopRequested; onClicked: page.stopRequested = true }
+            AdminButton { text: "下载导入模板"; enabled: !page.running; onClicked: make_box.open() }
+            AdminButton { text: "选择文件"; enabled: !page.running; onClicked: open_box.open() }
+            AdminButton { text: "开始导入"; main_button: true; enabled: page.can_import; onClicked: sure_box.open() }
+            AdminButton { text: "停止导入"; enabled: page.running && !page.want_stop; onClicked: page.want_stop = true }
         }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; color: "#303133" }
-        ProgressBar { Layout.fillWidth: true; visible: page.attempted; from: 0; to: Math.max(1, page.rows.length); value: page.confirmedCount }
+        ProgressBar { Layout.fillWidth: true; visible: page.attempted; from: 0; to: Math.max(1, page.rows.length); value: page.imported_count }
         ListView {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -284,8 +281,8 @@ Page {
                         text: "预览"
                         enabled: !page.running
                         onClicked: {
-                            page.previewRow = row.modelData
-                            previewDialog.open()
+                            page.look_row = row.modelData
+                            look_box.open()
                         }
                     }
                 }

@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 管理端通用单行输入框
 TextField {
     id: field
     font.pixelSize: 14
