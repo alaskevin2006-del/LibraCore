@@ -206,8 +206,8 @@ Page { // 首页页面
                 Layout.fillWidth: true
                 ColumnLayout {
                     spacing: 4
-                    Label { text: "管理员首页"; font.pixelSize: 26; font.bold: true; color: "#303133" }
-                    Label { text: "馆藏与借阅业务概览"; color: "#909399" }
+                    Label { text: "管理员首页"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true; color: "#203f36" }
+                    Label { text: "馆藏与借阅业务概览"; color: "#62736b" }
                 }
                 Item { Layout.fillWidth: true } // 中间被空元素占满
                 AdminButton { text: "刷新"; enabled: !page.loading; onClicked: page.reload_data() } // 自定义的 adminbutton
@@ -228,20 +228,20 @@ Page { // 首页页面
                         Layout.preferredWidth: 1 // 等比分配宽度
                         Layout.preferredHeight: 172 // 固定高度
                         radius: 12 // 圆角
-                        color: "white"
-                        border.color: "#ebeef5"
+                        color: "#fffefa"
+                        border.color: "#dce6da"
                         ColumnLayout {
                             anchors.fill: parent
                             anchors.margins: 16 // 边距
                             spacing: 8
                             // Label 显示文字
-                            Label { text: card.modelData.title; color: "black"; font.pixelSize: 20; font.bold: true } // 标题
-                            Label { text: card.modelData.count; color: "#409eff"; font.pixelSize: 34; font.bold: true } // 数字
+                            Label { text: card.modelData.title; color: "#203f36"; font.pixelSize: 20; font.bold: true } // 标题
+                            Label { text: card.modelData.count; color: "#305e4d"; font.pixelSize: 34; font.bold: true } // 数字
                         }
                     }
                 }
             }
-            Label { text: "数据统计"; font.pixelSize: 20; font.bold: true; color: "#303133" }
+            Label { text: "数据统计"; font.pixelSize: 20; font.bold: true; color: "#203f36" }
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 18
@@ -251,10 +251,10 @@ Page { // 首页页面
                     Layout.preferredWidth: 1 ///
                     Layout.preferredHeight: 360
                     radius: 12
-                    color: "white"
-                    border.color: "#ebeef5"
+                    color: "#fffefa"
+                    border.color: "#dce6da"
 
-                    property var colors: ["#409eff", "#67c23a", "#e6a23c", "#f56c6c", "#909399", "#7367c9", "#22a6a1", "#c08457"]
+                    property var colors: ["#305e4d", "#86aa86", "#d4a45c", "#c57962", "#62736b", "#85729c", "#528e98", "#987243"]
 
                     // 超过八组时，保留前七组，剩下的合成“其他分类”。
                     readonly property var show_rows: {
@@ -272,13 +272,13 @@ Page { // 首页页面
                         anchors.fill: parent
                         anchors.margins: 16
                         spacing: 8
-                        Label { text: "图书分类统计"; font.pixelSize: 18; font.bold: true; color: "#303133" }
-                        Label { Layout.fillWidth: true; text: page.kind_message; wrapMode: Text.Wrap; color: "#909399" }
+                        Label { text: "图书分类统计"; font.pixelSize: 18; font.bold: true; color: "#203f36" }
+                        Label { Layout.fillWidth: true; text: page.kind_message; wrapMode: Text.Wrap; color: "#62736b" }
                         Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: kind_chart.show_rows.length === 0
-                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#909399" }
+                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#62736b" }
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -328,8 +328,8 @@ Page { // 首页页面
                                         required property var modelData
                                         Layout.fillWidth: true
                                         Rectangle { width: 11; height: 11; radius: 2; color: kind_chart.colors[legend.index % kind_chart.colors.length] }
-                                        Label { Layout.fillWidth: true; text: legend.modelData.label; elide: Text.ElideRight; color: "#606266" }
-                                        Label { text: String(legend.modelData.value); color: "#303133" }
+                                        Label { Layout.fillWidth: true; text: legend.modelData.label; elide: Text.ElideRight; color: "#536b60" }
+                                        Label { text: String(legend.modelData.value); color: "#203f36" }
                                     }
                                 }
                             }
@@ -342,8 +342,8 @@ Page { // 首页页面
                     Layout.preferredWidth: 1
                     Layout.preferredHeight: 360
                     radius: 12
-                    color: "white"
-                    border.color: "#ebeef5"
+                    color: "#fffefa"
+                    border.color: "#dce6da"
 
                     readonly property int max_count: {
                         let max = 0
@@ -358,13 +358,13 @@ Page { // 首页页面
                         anchors.fill: parent
                         anchors.margins: 16
                         spacing: 8
-                        Label { text: "热门图书借阅排行"; font.pixelSize: 18; font.bold: true; color: "#303133" }
-                        Label { Layout.fillWidth: true; text: page.loan_chart_message; wrapMode: Text.Wrap; color: "#909399" }
+                        Label { text: "热门图书借阅排行"; font.pixelSize: 18; font.bold: true; color: "#203f36" }
+                        Label { Layout.fillWidth: true; text: page.loan_chart_message; wrapMode: Text.Wrap; color: "#62736b" }
                         Item {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: page.loan_chart_rows.length === 0
-                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#909399" }
+                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#62736b" }
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -394,7 +394,7 @@ Page { // 首页页面
                                                 }
                                             }
                                             radius: 4
-                                            color: "#409eff"
+                                            color: "#305e4d"
                                             Label { anchors.bottom: parent.top; anchors.horizontalCenter: parent.horizontalCenter; text: String(bar.modelData.value) }
                                         }
                                     }
@@ -403,7 +403,7 @@ Page { // 首页页面
                                         horizontalAlignment: Text.AlignHCenter
                                         text: bar.modelData.label
                                         elide: Text.ElideRight
-                                        color: "#606266"
+                                        color: "#536b60"
                                     }
                                 }
                             }

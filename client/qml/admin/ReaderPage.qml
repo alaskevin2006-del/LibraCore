@@ -139,7 +139,7 @@ Page {
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 20; spacing: 10
         Label {
-            text: "读者管理"; font.pixelSize: 24; font.bold: true
+            text: "读者管理"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true
             Layout.fillWidth: true
             Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
             verticalAlignment: Text.AlignVCenter
@@ -238,13 +238,13 @@ Page {
                         delegate: Rectangle {
                             id: row
                             required property var modelData
-                            width: ListView.view.width; height: 76; radius: 6; color: "#f5f7fa"
+                            width: ListView.view.width; height: 76; radius: 8; color: "#eef3eb"
                             RowLayout {
                                 anchors.fill: parent; anchors.leftMargin: reader_table.left_gap; anchors.rightMargin: reader_table.right_gap
                                 anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: reader_table.column_gap
                                 ColumnLayout { Layout.minimumWidth: reader_table.name_width; Layout.preferredWidth: reader_table.name_width; Layout.maximumWidth: reader_table.name_width; spacing: 4
-                                    Label { Layout.fillWidth: true; text: row.modelData.display_name; textFormat: Text.PlainText; color: "#303133"; font.bold: true; elide: Text.ElideRight }
-                                    Label { Layout.fillWidth: true; text: row.modelData.username; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#606266" }
+                                    Label { Layout.fillWidth: true; text: row.modelData.display_name; textFormat: Text.PlainText; color: "#203f36"; font.bold: true; elide: Text.ElideRight }
+                                    Label { Layout.fillWidth: true; text: row.modelData.username; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#536b60" }
                                 }
                                 ColumnLayout { Layout.minimumWidth: reader_table.email_width; Layout.preferredWidth: reader_table.email_width; Layout.maximumWidth: reader_table.email_width; spacing: 4
                                     Label { Layout.fillWidth: true; text: row.modelData.email || "未填写"; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
@@ -255,7 +255,7 @@ Page {
                                     text: row.modelData.is_active ? "正常" : "已停用"
                                     horizontalAlignment: Text.AlignHCenter
                                     textFormat: Text.PlainText
-                                    color: row.modelData.is_active ? "#27834b" : "#909399"
+                                    color: row.modelData.is_active ? "#305e4d" : "#62736b"
                                 }
                                 Item { Layout.minimumWidth: reader_table.button_width; Layout.preferredWidth: reader_table.button_width; Layout.maximumWidth: reader_table.button_width; Layout.fillHeight: true
                                     RowLayout { anchors.centerIn: parent; spacing: 6
@@ -279,7 +279,7 @@ Page {
                 textFormat: Text.PlainText
                 visible: !(page.ready && !page.loading) || text !== ""
                 text: page.loading ? "正在加载读者…" : page.load_error !== "" ? page.load_error : page.ready && page.show_readers.length === 0 ? "暂无匹配读者" : ""
-                color: page.load_error !== "" ? "#c45656" : "#909399"
+                color: page.load_error !== "" ? "#c45656" : "#62736b"
             }
         }
         RowLayout {

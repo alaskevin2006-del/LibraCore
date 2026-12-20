@@ -288,7 +288,6 @@ Page {
         spacing: 0
         // 创建 ReaderNavigation.qml 定义的导航组件。
         ReaderNavigation {
-            shuqiStyle: true
             Layout.fillWidth: true
             // 左边是导航组件的属性，右边是本文件根页面的属性。
             // 这是绑定：根页面状态改变时，导航选中样式自动更新。

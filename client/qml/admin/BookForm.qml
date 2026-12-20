@@ -160,22 +160,22 @@ AdminDialog {
                     editable: true
                     flat: true
                     enabled: !editor.saving
-                    palette.window: "#f5f6f8"
-                    palette.base: "white"
-                    palette.text: "#303133"
-                    palette.button: "#f5f7fa"
-                    palette.buttonText: "#303133"
-                    palette.highlight: "#409eff"
-                    palette.highlightedText: "white"
-                    palette.dark: "#606266"
-                    palette.mid: "#dcdfe6"
+                    palette.window: "#f6f8f3"
+                    palette.base: "#fffefa"
+                    palette.text: "#203f36"
+                    palette.button: "#eef3eb"
+                    palette.buttonText: "#203f36"
+                    palette.highlight: "#305e4d"
+                    palette.highlightedText: "#fffefa"
+                    palette.dark: "#536b60"
+                    palette.mid: "#dce6da"
                     validator: RegularExpressionValidator { regularExpression: /.{0,100}/ }
                     background: Rectangle {
                         implicitWidth: 160
                         implicitHeight: 38
-                        radius: 6
-                        color: kind_input.enabled ? "white" : "#f5f7fa"
-                        border.color: kind_input.activeFocus ? "#409eff" : "#dcdfe6"
+                        radius: 8
+                        color: kind_input.enabled ? "#f6f8f3" : "#eef3eb"
+                        border.color: kind_input.activeFocus ? "#305e4d" : "#dce6da"
                     }
                     delegate: Basic.ItemDelegate {
                         id: kind_option
@@ -188,7 +188,7 @@ AdminDialog {
                         palette.text: kind_input.palette.text
                         palette.highlightedText: kind_input.palette.highlightedText
                         background: Rectangle {
-                            color: kind_option.highlighted ? "#409eff" : "#f5f6f8"
+                            color: kind_option.highlighted ? "#305e4d" : "#f6f8f3"
                         }
                     }
                 }
@@ -196,7 +196,7 @@ AdminDialog {
                 Label {
                     Layout.fillWidth: true
                     text: "可选择已有分类，也可输入新分类或留空"
-                    color: "#909399"
+                    color: "#62736b"
                     wrapMode: Text.Wrap
                 }
                 Label { text: "出版日期" }
@@ -216,11 +216,11 @@ AdminDialog {
                     Layout.preferredHeight: 120
                     wrapMode: TextEdit.Wrap
                     readOnly: editor.saving
-                    color: "#303133"
+                    color: "#203f36"
                     background: Rectangle {
-                        radius: 6
-                        color: description_input.readOnly ? "#f5f7fa" : "white"
-                        border.color: description_input.activeFocus ? "#409eff" : "#dcdfe6"
+                        radius: 8
+                        color: description_input.readOnly ? "#eef3eb" : "#f6f8f3"
+                        border.color: description_input.activeFocus ? "#305e4d" : "#dce6da"
                     }
                 }
             }

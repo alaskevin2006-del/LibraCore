@@ -46,7 +46,7 @@ Page {
         if (index === 3) return item.status === "returned"
         return true
     })
-    background: Rectangle { color: "white"; radius: 12 }
+    background: Rectangle { color: "#fffefa"; radius: 12 }
 
     function has_date(row) { return typeof row.due_at === "string" && row.due_at !== "" && !isNaN(new Date(row.due_at).getTime()) }
     function is_late(row) { return row.status === "active" && has_date(row) && new Date(row.due_at).getTime() < now_time }
@@ -139,7 +139,7 @@ Page {
     ColumnLayout {
         anchors.fill: parent; anchors.margins: 20; spacing: 10
         Label {
-            text: "借阅管理"; font.pixelSize: 24; font.bold: true
+            text: "借阅管理"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true
             Layout.fillWidth: true
             Layout.minimumHeight: 36; Layout.preferredHeight: 36; Layout.maximumHeight: 36
             verticalAlignment: Text.AlignVCenter
@@ -256,7 +256,7 @@ Page {
                         delegate: Rectangle {
                             id: row
                             required property var modelData
-                            width: ListView.view.width; height: 76; radius: 6; color: "#f5f7fa"
+                            width: ListView.view.width; height: 76; radius: 8; color: "#eef3eb"
                             RowLayout {
                                 anchors.fill: parent; anchors.leftMargin: loan_table.left_gap; anchors.rightMargin: loan_table.right_gap
                                 anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: loan_table.column_gap
@@ -303,14 +303,14 @@ Page {
                                     text: page.status_text(row.modelData)
                                     horizontalAlignment: Text.AlignHCenter
                                     textFormat: Text.PlainText
-                                    color: page.is_late(row.modelData) ? "#c45656" : "#27834b"
+                                    color: page.is_late(row.modelData) ? "#c45656" : "#305e4d"
                                     font.pixelSize: 12
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 3
                                 }
                                 Item { Layout.minimumWidth: loan_table.button_width; Layout.preferredWidth: loan_table.button_width; Layout.maximumWidth: loan_table.button_width; Layout.fillHeight: true
                                     AdminButton { anchors.centerIn: parent; text: "办理归还"; visible: row.modelData.status === "active"; enabled: !page.busy; main_button: true; onClicked: page.open_return(row.modelData) }
-                                    Label { anchors.centerIn: parent; text: "—"; color: "#909399"; visible: row.modelData.status === "returned" }
+                                    Label { anchors.centerIn: parent; text: "—"; color: "#62736b"; visible: row.modelData.status === "returned" }
                                 }
                             }
                         }
@@ -328,7 +328,7 @@ Page {
                 textFormat: Text.PlainText
                 visible: !(page.ready) || text !== ""
                 text: page.loading ? "正在加载借阅记录…" : page.load_error !== "" ? page.load_error : page.keyword !== "" && !page.readers_ready ? (directory.loading ? "正在加载读者名单…" : "读者搜索暂不可用：" + page.reader_error) : page.ready && page.show_rows.length === 0 ? "暂无符合条件的借阅记录" : ""
-                color: !page.loading && (page.load_error !== "" || (page.keyword !== "" && !page.readers_ready && page.reader_error !== "")) ? "#c45656" : "#909399"
+                color: !page.loading && (page.load_error !== "" || (page.keyword !== "" && !page.readers_ready && page.reader_error !== "")) ? "#c45656" : "#62736b"
             }
         }
         RowLayout {
@@ -353,7 +353,7 @@ Page {
                     spacing: 4
                     Tips { Layout.fillWidth: true; message: page.feedback; success: page.success; onDismissed: page.feedback = "" }
                     Label { Layout.fillWidth: true; visible: page.reader_error !== "" && page.keyword === ""; text: "读者搜索暂不可用：" + page.reader_error; color: "#c45656"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
-                    Label { Layout.fillWidth: true; visible: directory.loading && page.keyword === ""; text: "正在加载读者名单…"; color: "#909399"; wrapMode: Text.Wrap }
+                    Label { Layout.fillWidth: true; visible: directory.loading && page.keyword === ""; text: "正在加载读者名单…"; color: "#62736b"; wrapMode: Text.Wrap }
                     Label { Layout.fillWidth: true; visible: page.ready && page.keyword !== "" && page.no_reader; text: "部分借阅记录缺少对应读者资料，搜索结果可能不完整。"; color: "#c45656"; wrapMode: Text.Wrap }
                     Label { Layout.fillWidth: true; visible: page.ready && !page.dates_known; text: "部分记录缺少有效应还日期，逾期统计可能不完整。"; color: "#c45656"; wrapMode: Text.Wrap }
                 }

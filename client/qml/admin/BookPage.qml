@@ -351,7 +351,7 @@ Page {
         anchors.margins: 20
         spacing: 8
 
-        Label { text: "图书管理"; font.pixelSize: 24; font.bold: true }
+        Label { text: "图书管理"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true }
         RowLayout {
             Layout.fillWidth: true
             enabled: !page.busy
@@ -409,11 +409,20 @@ Page {
             Layout.fillWidth: true
             visible: kind_list.error !== ""
             text: "分类加载失败，可点击“刷新”重试。"
-            color: "#909399"
+            color: "#62736b"
             wrapMode: Text.Wrap
         }
         Label { text: "正在导出图书清单…"; visible: exporter.busy }
-        Basic.BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
+        Label {
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.busy && !exporter.busy
+            text: {
+                if (page.book_loading) return "正在加载图书…"
+                if (page.loading) return "正在加载图书详情…"
+                return "正在保存…"
+            }
+            color: "#62736b"
+        }
         Label { Layout.fillWidth: true; text: page.load_error; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
         AdminButton { text: "重试查询"; visible: page.load_error !== ""; enabled: !page.busy; onClicked: page.load_books() }
         Label { text: "暂无匹配的图书"; visible: !(page.loading || page.load_error !== "" || book_model.count !== 0) }
@@ -441,19 +450,19 @@ Page {
                 height: 70
                 color: {
                     if (page.now_index === index) {
-                        return "#e8f3ff"
+                        return "#e2ede1"
                     } else {
-                        return "#f5f7fa"
+                        return "#eef3eb"
                     }
                 }
                 border.color: {
                     if (page.now_index === index) {
-                        return "#409eff"
+                        return "#305e4d"
                     } else {
-                        return "#ebeef5"
+                        return "#dce6da"
                     }
                 }
-                radius: 6
+                radius: 8
                 ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 8
@@ -461,14 +470,14 @@ Page {
                     Label {
                         Layout.fillWidth: true
                         font.bold: true
-                        color: "#303133"
+                        color: "#203f36"
                         textFormat: Text.PlainText
                         text: book_row.book_title + " · " + book_row.author
                         elide: Text.ElideRight
                     }
                     Label {
                         Layout.fillWidth: true
-                        color: "#303133"
+                        color: "#203f36"
                         textFormat: Text.PlainText
                         text: {
                             let details = "ISBN：" + (book_row.isbn || "未知") + "   分类：" + (book_row.category || "未知")
@@ -488,7 +497,7 @@ Page {
                     anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
                     text: "›"
-                    color: "#909399"
+                    color: "#62736b"
                     font.pixelSize: 24
                 }
                 MouseArea {

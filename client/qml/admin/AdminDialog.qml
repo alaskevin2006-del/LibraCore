@@ -8,24 +8,28 @@ Dialog {
     padding: 20
     spacing: 12
     font.pixelSize: 14
-    palette.windowText: "#303133"
-    palette.text: "#303133"
-    palette.base: "white"
-    palette.highlight: "#2596ca"
-    palette.highlightedText: "white"
+    palette.window: "#f6f8f3"
+    palette.button: "#eef3eb"
+    palette.buttonText: "#305e4d"
+    palette.windowText: "#203f36"
+    palette.text: "#203f36"
+    palette.base: "#fffefa"
+    palette.highlight: "#305e4d"
+    palette.highlightedText: "#fffefa"
 
     background: Rectangle {
         implicitWidth: 320
         implicitHeight: 160
         radius: 12
-        color: "white"
-        border.color: "#ebeef5"
+        color: "#fffefa"
+        border.color: "#dce6da"
     }
     header: Label {
         text: control.title
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: "#303133"
+        color: "#203f36"
+        font.family: "SimSun"
         font.pixelSize: 21
         font.bold: true
         padding: 20

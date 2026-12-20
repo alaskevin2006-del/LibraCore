@@ -24,7 +24,7 @@ Page {
     signal ask_copies()
     signal ask_remove()
 
-    background: Rectangle { color: "#f5f6f8" }
+    background: Rectangle { color: "#f6f8f3" }
 
     function scroll_top() { detail_scroll.contentY = 0 }
 
@@ -83,8 +83,8 @@ Page {
                 Layout.fillWidth: true
                 implicitHeight: detail_layout.implicitHeight + 48
                 radius: 12
-                color: "white"
-                border.color: "#ebeef5"
+                color: "#fffefa"
+                border.color: "#dce6da"
 
                 RowLayout {
                     id: detail_layout
@@ -99,7 +99,7 @@ Page {
                         Layout.preferredWidth: Math.min(240, Math.max(120, detail_layout.width * 0.27))
                         Layout.preferredHeight: Layout.preferredWidth * 1.4
                         radius: 10
-                        color: "#eef0f3"
+                        color: "#eef3eb"
                         clip: true
 
                         Image {
@@ -117,7 +117,7 @@ Page {
                         Label {
                             anchors.centerIn: parent
                             text: "暂无封面"
-                            color: "#a0a8b4"
+                            color: "#62736b"
                             visible: book_cover.status !== Image.Ready
                         }
                     }
@@ -132,7 +132,7 @@ Page {
                             text: detail.field_text(detail.book.title, "未知")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
-                            color: "#303133"
+                            color: "#203f36"
                             font.pixelSize: 30
                             font.bold: true
                         }
@@ -151,7 +151,7 @@ Page {
                                 text: modelData
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
-                                color: "#303133"
+                                color: "#203f36"
                                 font.pixelSize: 15
                             }
                         }
@@ -159,13 +159,13 @@ Page {
                             Layout.fillWidth: true
                             text: "馆藏总量：" + detail.count_text(detail.book.total_copies)
                                   + "    可借数量：" + detail.count_text(detail.book.available_copies)
-                            color: "#2596ca"
+                            color: "#305e4d"
                             font.pixelSize: 15
                             wrapMode: Text.Wrap
                         }
                         Label {
                             text: "书目状态：" + detail.status_text()
-                            color: "#606266"
+                            color: "#536b60"
                             font.pixelSize: 14
                         }
                         Flow {
@@ -198,7 +198,7 @@ Page {
                                   : detail.book.status === "archived" ? "该书已下架。"
                                   : (!detail.can_edit ? "编辑需取得完整详情。" : "")
                                     + (!detail.can_change ? " 馆藏管理及下架需确认在架状态。" : "")
-                            color: "#909399"
+                            color: "#62736b"
                             wrapMode: Text.Wrap
                         }
                     }
@@ -209,8 +209,8 @@ Page {
                 Layout.fillWidth: true
                 implicitHeight: intro_layout.implicitHeight + 48
                 radius: 12
-                color: "white"
-                border.color: "#ebeef5"
+                color: "#fffefa"
+                border.color: "#dce6da"
                 ColumnLayout {
                     id: intro_layout
                     anchors.left: parent.left
@@ -220,7 +220,7 @@ Page {
                     spacing: 16
                     Label {
                         text: "图书简介"
-                        color: "#303133"
+                        color: "#203f36"
                         font.pixelSize: 22
                         font.bold: true
                     }
@@ -229,7 +229,7 @@ Page {
                         text: detail.field_text(detail.book.description, "未知")
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: "#606266"
+                        color: "#536b60"
                         font.pixelSize: 15
                         lineHeight: 1.5
                     }
@@ -239,7 +239,7 @@ Page {
                         text: detail.note
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: "#909399"
+                        color: "#62736b"
                     }
                     Tips {
                         Layout.fillWidth: true

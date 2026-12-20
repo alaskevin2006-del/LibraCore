@@ -6,19 +6,20 @@ import "../components"
 
 Page {
     id: admin_home
+    font.family: "Microsoft YaHei"
     signal logoutRequested()
     property string now_section: "home" // 当前选中的栏目，最开始在“管理首页”页面
     readonly property var now_page: page_loader.item // Loader 加载出来的对象（即当前页面），通过 pageLoader.item 拿到
     readonly property bool page_saving: now_page ? Boolean(now_page.saving) : false // 是否在保存，保存时不能切换页面
-    background: Rectangle { color: "#f5f6f8" }
-    palette.window: "#f5f6f8"
-    palette.windowText: "#303133"
-    palette.base: "white"
-    palette.text: "#303133"
-    palette.button: "#f5f7fa"
-    palette.buttonText: "#303133"
-    palette.highlight: "#409eff"
-    palette.highlightedText: "white"
+    background: Rectangle { color: "#f6f8f3" }
+    palette.window: "#f6f8f3"
+    palette.windowText: "#203f36"
+    palette.base: "#fffefa"
+    palette.text: "#203f36"
+    palette.button: "#eef3eb"
+    palette.buttonText: "#305e4d"
+    palette.highlight: "#305e4d"
+    palette.highlightedText: "#fffefa"
 
     function open_page(section) { // 页面切换
         if (page_saving || section === now_section) return
@@ -69,18 +70,18 @@ Page {
     }
     Component {
         id: book_part
-        BookPage { background: Rectangle { color: "white"; radius: 12 } }
+        BookPage { background: Rectangle { color: "#fffefa"; radius: 12 } }
     }
     Component {
         id: reader_part
         ReaderPage {
-            background: Rectangle { color: "white"; radius: 12 }
+            background: Rectangle { color: "#fffefa"; radius: 12 }
         }
     }
     Component {
         id: loan_part
         LoanPage {
-            background: Rectangle { color: "white"; radius: 12 }
+            background: Rectangle { color: "#fffefa"; radius: 12 }
         }
     }
 }

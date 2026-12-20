@@ -6,25 +6,25 @@ Button {
     id: button
     property bool selected: false
     implicitWidth: 100
-    font.pixelSize: 14
+    font.pixelSize: 15
 
     contentItem: Text {
         text: button.text
         font: button.font
-        color: button.selected ? "#409eff" : "#606266"
+        color: button.selected ? "#fff9e9" : "#d9e6dc"
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }
 
     background: Rectangle {
-        color: button.hovered ? "#f5f7fa" : "transparent"
+        color: button.hovered ? "#305e4d" : "transparent"
 
-        // 只有被选中的按钮才显示底部蓝线。
+        // 只有被选中的按钮才显示底部金线。
         Rectangle {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 2
-            color: "#409eff"
+            color: "#e3c58d"
             visible: button.selected
         }
     }

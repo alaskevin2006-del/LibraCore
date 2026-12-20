@@ -165,7 +165,7 @@ AdminDialog {
                     delegate: Rectangle {
                         id: row
                         required property var modelData
-                        width: ListView.view.width; height: 58; radius: 6; color: "#f5f7fa"
+                        width: ListView.view.width; height: 58; radius: 8; color: "#eef3eb"
                         RowLayout {
                             anchors.fill: parent; anchors.leftMargin: copy_table.left_gap; anchors.rightMargin: copy_table.right_gap
                             anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: copy_table.column_gap
@@ -180,7 +180,7 @@ AdminDialog {
                                 text: row.modelData.status === "available" ? "可借阅" : row.modelData.status === "borrowed" ? "已借出" : "已移除"
                                 horizontalAlignment: Text.AlignHCenter
                                 textFormat: Text.PlainText
-                                color: row.modelData.status === "available" ? "#27834b" : "#606266"
+                                color: row.modelData.status === "available" ? "#305e4d" : "#536b60"
                             }
                             Item { Layout.minimumWidth: copy_table.button_width; Layout.preferredWidth: copy_table.button_width; Layout.maximumWidth: copy_table.button_width; Layout.fillHeight: true
                                 RowLayout { anchors.centerIn: parent; spacing: 6

@@ -243,9 +243,9 @@ Page {
         anchors.margins: 20
         spacing: 12
         AdminButton { text: "← 返回图书管理"; enabled: !page.running; onClicked: page.go_back() }
-        Label { text: "批量导入图书"; font.pixelSize: 24; font.bold: true }
-        Label { text: "1. 下载模板     2. 选择文件     3. 检查并导入"; color: "#2596ca" }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "使用 Excel 编辑导入模板，并保存为 UTF-8 CSV 文件（不支持直接读取 .xlsx）。每次最多导入 200 种图书，检查资料后再开始导入。导入只新增图书资料，馆藏需要另行添加。请使用专用导入模板，不要直接使用导出的清单。"; color: "#606266" }
+        Label { text: "批量导入图书"; font.family: "SimSun"; font.pixelSize: 27; font.bold: true }
+        Label { text: "1. 下载模板     2. 选择文件     3. 检查并导入"; color: "#305e4d" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "使用 Excel 编辑导入模板，并保存为 UTF-8 CSV 文件（不支持直接读取 .xlsx）。每次最多导入 200 种图书，检查资料后再开始导入。导入只新增图书资料，馆藏需要另行添加。请使用专用导入模板，不要直接使用导出的清单。"; color: "#536b60" }
         RowLayout {
             Layout.fillWidth: true
             AdminButton { text: "下载导入模板"; enabled: !page.running; onClicked: make_box.open() }
@@ -253,7 +253,7 @@ Page {
             AdminButton { text: "开始导入"; main_button: true; enabled: page.can_import; onClicked: sure_box.open() }
             AdminButton { text: "停止导入"; enabled: page.running && !page.want_stop; onClicked: page.want_stop = true }
         }
-        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; color: "#303133" }
+        Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; color: "#203f36" }
         ProgressBar { Layout.fillWidth: true; visible: page.attempted; from: 0; to: Math.max(1, page.rows.length); value: page.imported_count }
         ListView {
             Layout.fillWidth: true
@@ -266,18 +266,18 @@ Page {
                 required property var modelData
                 width: ListView.view.width
                 height: 65
-                radius: 6
-                color: "#f5f7fa"
+                radius: 8
+                color: "#eef3eb"
                 RowLayout {
                     anchors.fill: parent
                     anchors.margins: 10
-                    Label { text: "#" + row.modelData.number; color: "#909399" }
+                    Label { text: "#" + row.modelData.number; color: "#62736b" }
                     ColumnLayout {
                         Layout.fillWidth: true
                         Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.title; elide: Text.ElideRight; font.bold: true }
                         Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.author + "  ·  ISBN: " + (row.modelData.body.isbn || "未填写"); elide: Text.ElideRight }
                     }
-                    Label { text: row.modelData.state; color: row.modelData.state === "导入成功" ? "#238636" : "#606266" }
+                    Label { text: row.modelData.state; color: row.modelData.state === "导入成功" ? "#305e4d" : "#536b60" }
                     AdminButton {
                         text: "预览"
                         enabled: !page.running
