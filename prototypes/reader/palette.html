@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>LibraCore · 原布局配色预览</title>
+<style>
+:root{--bg:#f6f8f3;--paper:#fffefa;--text:#203f36;--sub:#62766b;--line:#dce6da;--accent:#305e4d;--soft:#e2ede1;--sand:#f6ead3;--blue:#e1edee;--rose:#f4e5dc}
+*{box-sizing:border-box}
+body{background:var(--bg);margin:0;color:var(--text);font:13px "Microsoft YaHei",sans-serif;min-width:840px}
+header,.row,.bar,.stats,.tools{display:flex;align-items:center;gap:8px}
+header{height:64px;background:var(--paper);border-bottom:1px solid var(--line);padding:0 32px;gap:0}
+header b{font-size:21px;width:152px}
+header a{width:100px;text-align:center;font-size:14px;line-height:62px;color:var(--sub);text-decoration:none}
+header a:hover,.on{color:var(--accent);border-bottom:2px solid var(--accent)}
+header span{margin-left:auto}
+main{margin:20px;height:calc(100vh - 104px)}
+.home{width:min(1200px,100% - 48px);margin:auto;padding-top:30px}
+.slides{position:relative;height:280px;overflow:hidden}
+.slides div,.ph,.cover,.intro{display:grid;place-items:center}
+.slides div{position:absolute;top:31px;height:218px;width:55%;font-size:17px;cursor:pointer}
+.slides .front{left:22.5%;height:280px;top:0;border-radius:10px;font-size:22px}
+.dots{text-align:center;height:54px;padding-top:22px}
+.dots i{display:inline-block;width:24px;height:4px;border-radius:2px;background:var(--line);margin:0 4px;cursor:pointer;vertical-align:top}
+.dots .active{background:var(--accent)}
+.title{text-align:center;font-size:20px;margin-bottom:20px}
+.news{display:grid;grid-template-columns:1fr 1fr;gap:14px 24px}
+.notice{display:flex;height:130px;gap:16px;padding:10px;font-size:15px}
+.ph{flex:none;width:120px;height:86px;align-self:center;border-radius:6px;font-size:12px;color:var(--sub)}
+.info{display:flex;flex-direction:column;gap:8px}
+small,time{font-size:12px;color:var(--sub)}
+time{margin-top:auto}
+.panel,aside,.card,.entry{background:var(--paper);border-radius:12px}
+.hall{padding:20px;display:flex;gap:20px;height:100%}
+aside{width:220px;flex:none;padding:19px;border:1px solid var(--line);align-self:flex-start;display:grid;gap:12px;border-radius:16px}
+aside b{text-align:center;font-size:14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.cats{height:260px;overflow:auto}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:0 12px;height:36px}
+button{cursor:pointer;min-width:76px}
+button:hover{background:var(--soft)}
+button:disabled{opacity:.55;cursor:default}
+input{min-width:0;outline-color:var(--accent)}
+.cats button{width:100%;display:block;margin-bottom:6px;text-align:left;background:transparent;border:0;font-size:14px;padding-left:20px}
+.cats button:hover{background:var(--soft)}
+.primary,.cats .primary,.primary:hover{background:var(--accent);color:white}
+.content,.stack,.admin{display:flex;flex-direction:column;min-height:0;gap:16px}
+.content{flex:1;padding:24px;min-width:0}
+.bar{justify-content:space-between}
+h2,h3{margin:0;font-size:20px}
+.shelf{overflow:auto;flex:1;container-type:inline-size;padding-right:12px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr)}
+@container(max-width:779px){.cards{grid-template-columns:repeat(2,1fr)}}
+@container(max-width:399px){.cards{grid-template-columns:1fr}}
+.card{margin:10px;height:310px;border:1px solid var(--line);padding:9px;font-size:14px}
+.cover{height:256px;background:var(--bg);color:var(--sub);border-radius:8px;margin-bottom:10px;font-size:13px}
+.stack{height:100%}
+.intro{height:130px;flex:none;align-content:center;gap:12px;background:var(--soft);border-radius:12px}
+.intro b{font-size:23px}
+.tools{padding:20px;gap:12px}
+.tools input{width:300px}
+.stats{gap:18px}
+.stats>div{flex:1;height:100px;padding:20px;border-radius:12px}
+.stats strong{display:block;font-size:26px;color:var(--accent);margin:6px 0}
+.list{flex:1;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:center;background:var(--paper)}
+th{background:var(--soft);height:44px}
+td{height:64px;border-bottom:1px solid var(--line)}
+td button{margin:0 4px}
+.center{justify-content:center}
+.admin{height:calc(100vh - 140px);padding:20px;gap:10px}
+.admin h2{font-size:24px}
+.admin input:first-child{flex:1}
+.admin select{width:160px}
+.admin button,.admin input,.admin select{height:42px}
+.entry{height:70px;padding:12px;margin-bottom:4px;line-height:22px}
+.entry span{float:right;font-size:26px}
+.dash{display:grid;gap:18px}
+.dash .stats>div{height:172px;padding:16px;font-size:16px}
+.dash strong{font-size:34px;margin:12px 0 20px}
+.charts{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.charts>div{height:360px;padding:20px}
+.pie{margin:36px auto;width:210px;height:210px;border-radius:50%;background:conic-gradient(#46755f 33%,#dcb978 33% 53%,#80a4a4 53% 73%,#cb927b 73% 86%,#a5b99a 86%)}
+.bars{display:flex;align-items:end;justify-content:space-around;height:230px;border-bottom:1px solid var(--line);margin:20px}
+.bars i{background:#598571;width:10%;position:relative}
+.bars span{position:absolute;top:100%;white-space:nowrap;left:50%;transform:translateX(-50%);font-style:normal}
+</style>
+<header></header><main></main>
+<script>
+const names=['平台首页','图书大厅','我的收藏','我的借阅','管理首页','图书管理','读者管理','借阅管理']
+const colors=['var(--soft)','var(--blue)','var(--sand)','var(--rose)']
+const titles=['编译原理','重构：改善既有代码的设计','百年孤独','现代操作系统','边城','活着','中国大历史','JavaScript 高级程序设计','计算机网络','深入理解计算机系统','算法导论','操作系统概念','万历十五年','代码大全','红楼梦']
+const cats=['全部','操作系统','程序设计','计算机科学','历史','前端开发','文学'],types=[3,2,6,1,6,6,4,5,3,3,3,1,4,2,6]
+const people=['张晓','陈雨','周宁','刘洋','林川']
+const $=s=>document.querySelector(s),m=$('main')
+let page=0,c=0
+function slide(k){
+ const s=i=>'<div style="background:'+colors[i]+';'
+ const item=(i,pos)=>s(i)+pos+'" onclick="slide('+i+')">精选推荐 · '+['文学','科学','历史'][i]+'</div>'
+ $('.slides').innerHTML=item((k+2)%3,'left:-27.5%')+item((k+1)%3,'right:-27.5%')+item(k,'" class="front')
+ $('.dots').innerHTML=[0,1,2].map(i=>'<i class="'+(i===k?'active':'')+'" onclick="slide('+i+')"></i>').join('')
+}
+function home(){
+ m.innerHTML='<div class="home"><div class="slides"></div><div class="dots"></div><div class="title">图书管理规则公告</div><div class="news">'+['入馆须知','图书借阅温馨提示','本月新书上架通知','文明阅读倡议'].map((t,i)=>'<div class="notice"><div class="ph" style="background:'+colors[i]+'">公告封面</div><div class="info">'+t+'<small>'+['请保持安静，爱护馆藏，共同维护整洁舒适的阅读环境。','借阅前请核对书目信息，归还请到服务台由管理员办理。','文学、历史与科学类新书已上架，欢迎前往图书大厅查看。','轻拿轻放，不折页、不涂画，让好书与更多读者相遇。'][i]+'</small><time>2026-11-'+(23-i)+'</time></div></div>').join('')+'</div></div>'
+ slide(0)
+}
+const pager='<button disabled>上一页</button> 1 / 1 <button disabled>下一页</button>'
+const search='<button class="primary" onclick="filter()">搜索</button>'
+const reset='<button onclick="render()">重置</button>'
+const shelf='<div class="shelf"><div class="cards"></div></div>'
+function filter(){
+ const q=$('input').value.trim()
+ if(page===1||page===2){
+ const arr=titles.filter((t,i)=>(!c||types[i]===c)&&t.includes(q)&&(page===1||i<4))
+ $('.cards').innerHTML=arr.map(t=>'<div class="card"><div class="cover">暂无封面</div>'+t+'</div>').join('')
+ $('#count').textContent='共 '+arr.length+' 本'+(page===2?'图书':'')
+ }else document.querySelectorAll('tbody tr,.entry').forEach(e=>e.hidden=!e.textContent.includes(q)||($('select')?.selectedIndex>0&&!e.textContent.includes($('select').value)))
+}
+function category(i){c=i;document.querySelectorAll('.cats button').forEach((el,j)=>el.className=i===j?'primary':'');filter()}
+function stats(labels,counts){return '<div class="stats">'+labels.map((t,i)=>'<div style="background:'+colors[i]+'">'+t+'<strong>'+counts[i]+'</strong>'+(page===4?'<button onclick="location.hash='+ (5+i)+'">'+names[5+i]+'</button>':'')+'</div>').join('')+'</div>'}
+function table(){
+ const head=page===6?['姓名 / 账号','邮箱 / 开户时间','状态','操作']:page===7?['图书名称','读者','借阅时间','应还时间','归还时间','状态','操作']:['图书名称','借出日期','应还日期','实还日期','状态','操作']
+ return '<div class="list"><table><thead><tr>'+head.map(t=>'<th>'+t+'</th>').join('')+'</tr></thead><tbody>'+people.map((p,i)=>{
+ const r=i%2,cols=page===6?[p+' / reader0'+i,'reader'+i+'@example.com / 2026-11-01',i===4?'已停用':'正常','<button>编辑</button><button>'+(i===4?'启用':'停用')+'</button>']:[titles[i],...(page===7?[p]:[]),'2026-12-01','2026-12-31',r?'2026-12-16':'—',r?'已归还':'借阅中',page===3?'<span style="color:var(--accent)">查看详情</span>':r?'—':'<button class="primary">办理归还</button>']
+ return '<tr>'+cols.map(v=>'<td>'+v+'</td>').join('')+'</tr>'
+ }).join('')+'</tbody></table></div>'
+}
+function reader(){
+ if(page===1)m.innerHTML='<div class="panel hall"><aside><b>···　内容分类</b><div class="cats">'+cats.map((t,i)=>'<button onclick="category('+i+')">'+t+'</button>').join('')+'</div><input placeholder="输入书名或 ISBN">'+search+'<button onclick="render()">←　重置</button></aside><div class="content"><div class="bar"><h2>图书列表</h2><small id="count"></small></div>'+shelf+'</div></div>'
+ else{
+ const tools='<div class="tools panel"><input placeholder="输入书名，寻找下一本好书">'+search+reset+'</div>'
+ m.innerHTML='<div class="stack"><small>读者服务 / '+names[page]+'</small><div class="intro"><b>'+names[page]+'</b><small>'+(page===2?'把喜欢的故事，留在触手可及的地方。':'记录每一次与好书的相遇。')+'</small></div>'+(page===2?tools.replace('</div>','<small id="count" style="margin-left:auto"></small></div>')+'<div class="bar">已收藏图书<small>第 1 页</small></div>'+shelf+'<div class="row center">'+pager+'</div>':stats(['总借阅数','借阅中','已归还'],[5,3,2])+'<div class="panel list" style="padding:20px">'+tools+'<div class="row" style="margin-bottom:16px"><button class="primary">全部</button><button>借阅中</button><button>已归还</button></div>'+table()+'</div>')+'</div>'
+ }
+ if(page===1)category(0);else filter()
+}
+function admin(){
+ m.innerHTML='<button>退出登录</button>'
+ if(page===4){m.innerHTML+='<div class="dash" style="margin-top:20px"><div class="bar"><div><h2>管理员首页</h2><small>馆藏与借阅业务概览</small></div><button onclick="render()">刷新</button></div>'+stats(['图书书目','读者账号','借阅记录'],[15,5,5])+'<h3>数据统计</h3><div class="charts"><div class="panel"><b>图书分类统计</b><div class="pie"></div></div><div class="panel"><b>图书借阅统计</b><div class="bars">'+[3,2,4,1,2].map((v,i)=>'<i style="height:'+v*20+'%"><span>'+titles[i].split('：')[0]+'</span></i>').join('')+'</div></div></div><small>统计根据本次查询的全部图书记录计算，不包含服务器未返回的书目。</small></div>';return}
+ const b=page===5
+ m.innerHTML+='<div class="admin"><h2>'+names[page]+'</h2><div class="row">'+(b?'<input placeholder="搜索书名、作者或 ISBN"><input style="width:160px" placeholder="分类（精确匹配）">':'<input placeholder="搜索读者姓名或账号"><select onchange="filter()"><option>全部状态</option>'+(page===6?'<option>正常</option><option>已停用</option>':'<option>借阅中</option><option>已逾期</option><option>已归还</option>')+'</select>')+search+(b?reset:'')+'</div><div class="row">'+(b?'<button class="primary">＋ 新增图书</button><button>批量导入</button><button>导出图书清单</button>':page===6?'<button class="primary">＋ 新增读者</button>':'')+'<button onclick="render()">刷新</button></div>'+(b?'<small>点击任意书目查看详情及管理操作</small><div class="list">'+titles.map((t,i)=>'<div class="entry"><span>›</span><b>'+t+' · '+['阿霍','马丁·福勒','加西亚·马尔克斯','塔嫩鲍姆','沈从文','余华'][i%6]+'</b><br><small>ISBN：无　 分类：'+cats[types[i]]+'</small></div>').join('')+'</div>':table())+'<div class="row">'+pager+(b?'共 15 种书目':'共 5 条')+'</div></div>'
+}
+function render(){
+ page=Number(location.hash.slice(1))||0;c=0
+ const start=page>=4?4:0
+ $('header').innerHTML='<b>▥　LibraCore</b>'+names.slice(start,start+4).map((t,i)=>'<a href="#'+(start+i)+'" class="'+(page===start+i?'on':'')+'">'+t+'</a>').join('')+'<span>'+(start?'管理员':'测试读者小张')+'　▾</span>'
+ if(!page)home();else if(start)admin();else reader()
+}
+window.onhashchange=render
+window.onkeydown=e=>{if(e.target.tagName==='INPUT'){if(e.key==='Enter')filter();return}if(e.key==='F2')location.hash=page>=4?0:4}
+render()
+</script></html>

@@ -12,6 +12,15 @@ import "../components"
 Page {
     // 本文件中用 readerHome 引用读者端根页面。
     id: readerHome
+    font.family: "Microsoft YaHei"
+    palette.window: "#f6f8f3"
+    palette.windowText: "#203f36"
+    palette.text: "#203f36"
+    palette.base: "#fffefa"
+    palette.button: "#eef3eb"
+    palette.buttonText: "#305e4d"
+    palette.highlight: "#305e4d"
+    palette.highlightedText: "#fffefa"
     property string displayName: "读者"
     property var currentUser: ({})
     property bool previewMode: false
@@ -221,7 +230,7 @@ Page {
             borrowed_at: Qt.formatDate(new Date(), "yyyy-MM-dd"), due_at: "待规则确认", returned_at: "" }].concat(previewLoans)
     }
     // 整个读者端内容区的浅灰背景。
-    background: Rectangle { color: "#f5f6f8" }
+    background: Rectangle { color: "#f6f8f3" }
 
     // 统一处理页面请求，pageName 是调用方传来的字符串，例如 "books"。
     // 导航按钮和首页的查询按钮都调用这里，避免各处重复写跳转逻辑。
@@ -279,6 +288,7 @@ Page {
         spacing: 0
         // 创建 ReaderNavigation.qml 定义的导航组件。
         ReaderNavigation {
+            shuqiStyle: true
             Layout.fillWidth: true
             // 左边是导航组件的属性，右边是本文件根页面的属性。
             // 这是绑定：根页面状态改变时，导航选中样式自动更新。
@@ -340,7 +350,7 @@ Page {
         ReaderBooksPage {
             onBookRequested: function(book) { readerHome.openBook(book) }
             // 覆盖该页面的背景：白色面板，圆角半径为 12。
-            background: Rectangle { color: "white"; radius: 12 }
+            background: Rectangle { color: "#fffefa"; radius: 12 }
         }
     }
     Component {

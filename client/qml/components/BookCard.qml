@@ -8,11 +8,12 @@ Rectangle {
     implicitWidth: 220
     implicitHeight: 310
     radius: 12
-    color: hover.hovered ? "#f8fafc" : "white"
+    color: hover.hovered ? "#eef3eb" : "#fffefa"
     border.width: 1
-    border.color: activeFocus ? "#409eff" : "#edf0f4"
+    border.color: activeFocus ? "#305e4d" : "#dce6da"
 
     // 外部输入：书名和图片地址。未提供图片时显示统一占位。
+    property color coverColor: "#e2ede1"
     property string bookTitle: ""
     property url coverSource: ""
 
@@ -43,7 +44,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 8
-            color: "#f1f3f6"
+            color: card.coverColor
 
             Image {
                 id: cover
@@ -61,7 +62,7 @@ Rectangle {
                 anchors.centerIn: parent
                 text: "暂无封面"
                 font.pixelSize: 13
-                color: "#a0a7b3"
+                color: "#62736b"
                 // 未设置、加载中或加载失败时均保留占位。
                 visible: cover.status !== Image.Ready
             }
@@ -72,8 +73,10 @@ Rectangle {
             Layout.bottomMargin: 4
             text: card.bookTitle
             textFormat: Text.PlainText
-            font.pixelSize: 14
-            color: "#303b4c"
+            font.family: "SimSun"
+            font.bold: true
+            font.pixelSize: 17
+            color: "#203f36"
             // 书名一行显示，过长的部分用省略号代替。
             elide: Text.ElideRight
         }

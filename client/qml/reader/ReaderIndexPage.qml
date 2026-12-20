@@ -52,9 +52,9 @@ Page {
                     Layout.fillWidth: true
                     // 模拟轮播数据，后续由接口提供标题和关联图书。
                     banners: [
-                        { title: "精选推荐 · 文学", color: "#dce6ed", imageSource: "", bookId: "1" },
-                        { title: "精选推荐 · 科学", color: "#dce8dc", imageSource: "", bookId: "2" },
-                        { title: "精选推荐 · 历史", color: "#e8ddcf", imageSource: "", bookId: "3" }
+                        { title: "精选推荐 · 文学", color: "#e2ede1", imageSource: "", bookId: "1" },
+                        { title: "精选推荐 · 科学", color: "#e1edee", imageSource: "", bookId: "2" },
+                        { title: "精选推荐 · 历史", color: "#f6ead3", imageSource: "", bookId: "3" }
                     ]
                 }
 
@@ -62,7 +62,10 @@ Page {
                 Label {
                     Layout.fillWidth: true
                     text: "图书管理规则公告"
-                    font.pixelSize: 20
+                    font.pixelSize: 27
+                    font.family: "SimSun"
+                    font.bold: true
+                    color: "#203f36"
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.Wrap
                 }
@@ -77,6 +80,8 @@ Page {
                         model: indexPage.announcements
                         delegate: AnnouncementCard {
                             id: announcementCard
+                            required property int index
+                            coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][index % 4]
                             required property var modelData
                             Layout.fillWidth: true
                             // 所有列等宽，避免标题长短影响布局。
