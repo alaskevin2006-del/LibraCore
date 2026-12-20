@@ -13,19 +13,17 @@ Page {
     property string keyword: "" // 搜索关键词
     property string now_kind: "" // 当前选中类别
 
-    BookKinds { id: kind_list } // 创建bookkinds实例
+    BookKinds { id: kind_list } // 创建bookkinds实例，组件实例化
     readonly property var kind_choices: {
-        let names = kind_list.categories.slice() // names 是下拉框的选中列表
-        if (now_kind !== "" && names.indexOf(now_kind) < 0) // now_kind 不在 names 里面，
-            names.push(now_kind)
         let list = [{ label: "全部分类", value: "" }]
-        for (let i = 0; i < names.length; i++)
-            list.push({ label: names[i], value: names[i] })
+        for (let i = 0; i < kind_list.categories.length; i++) {
+            let name = kind_list.categories[i]
+            list.push({ label: name, value: name })
+        }
         return list
     }
     property bool book_loading: false
     property int next_book_page: 1
-    property double book_total: 0
     property var got_books: [] // 拿到的所有图书数据
     property var now_book: ({})
     property var book_rows: [] // 处理后的书目数据（show_books 里生成的 rows）
@@ -35,26 +33,20 @@ Page {
     property bool show_detail: false
     property bool detail_ready: false
     property bool need_reload: false // 从详情返回列表时是否需要重新加载列表（写操作后置 true）
-    property bool detail_old: false // 详情数据是否"过期"，写操作后需要刷新，置 true，过期时一些操作（编辑、改馆藏）被禁止
     property var book_detail: ({}) // 详情接口返回的原始数据（result.body.data）
     property int old_index: -1 // 从详情返回列表时要定位到的索引（滚动位置），open_detail 时记录，show_books 里用来 positionViewAtIndex
-    readonly property bool can_change_copies: has_book_id && !detail_old && now_book.status === "active"
-    readonly property bool can_edit: has_book_id && detail_ready && !detail_old && now_book.status !== "archived"
+    readonly property bool can_change_copies:has_book_id && detail_ready && now_book.status === "active"
+    readonly property bool can_edit: can_change_copies
     property string load_error: ""
     property string remove_error: ""
     property string feedback: "" // 通用反馈文字（成功/失败提示，显示在 Tips 里）
     property bool show_success: false // 反馈是成功（true）还是失败（false），控制提示颜色
-    property string write_tip: "" // 保存成功后的提示文字，先记下，等列表/详情刷新完成（after_reload）再显示成 feedback
     property bool show_import: false // 是否显示批量导入页
-    readonly property bool has_borrowed: { // 是否有借出，有的话不能下架
-        if (!Number.isInteger(now_book.total_copies) || !Number.isInteger(now_book.available_copies))
-            return false
-        return now_book.total_copies > now_book.available_copies
-    }
+    readonly property bool has_borrowed:now_book.total_copies > now_book.available_copies // 用于有借出的时候不能下架
     readonly property bool loading: book_loading || detail_request !== ""
-    readonly property bool saving: write_request !== "" || copy_box.saving || exporter.busy || (csv_loader.item && csv_loader.item.saving) || false
+    readonly property bool saving: write_request !== "" || copy_box.saving || exporter.busy || (csv_loader.item !== null && csv_loader.item.saving)
     readonly property bool busy: loading || saving
-    readonly property bool has_book_id: now_index >= 0 && !!now_book.id // 选中了某行
+    readonly property bool has_book_id:now_index >= 0 && Boolean(now_book.id) // 选中了某行
 
     ListModel { id: book_model }
 
@@ -62,28 +54,15 @@ Page {
         if (result.status === 401) return "请重新登录"
         if (result.status === 403) return "没有权限"
         if (result.code === "RESOURCE_IN_USE") return "还有副本被借出，不能下架"
-        return result.message || "请求失败" // ？
+        return result.message || "请求失败" // 意思是如果服务器提供了错误信息，就使用服务器的错误信息；否则使用默认提示
     }
 
-    function after_reload(ok) { // 列表/详情刷新完成后调用，处理 write_tip（延迟显示的提示）
-        if (write_tip !== "") {
-            show_success = ok
-            if (ok) { // 加载成功
-                feedback = write_tip
-            } else { // 加载失败
-                feedback = write_tip + "；资料更新失败，请刷新核对"
-            }
-            write_tip = ""
-        }
-    }
     function load_books() {
         if (busy) return // 忙碌中不重复加载（防重入）
         next_book_page = 1
-        book_total = 0
         got_books = []
         show_detail = false
         detail_ready = false
-        detail_old = false
         book_detail = ({})
         now_book = ({})
         now_index = -1
@@ -107,7 +86,6 @@ Page {
         got_books = []
         load_error = message
         book_loading = false
-        after_reload(false)
     }
 
     function show_books(books) {
@@ -174,9 +152,6 @@ Page {
 
     function got_book_page(books, meta) { // 分页回调
         if (!book_loading) return
-        if (next_book_page === 1) {
-            book_total = meta.total
-        }
         for (let i = 0; i < books.length; i++)
             got_books.push(books[i])
         if (next_book_page < meta.total_pages) {
@@ -187,7 +162,6 @@ Page {
         show_books(got_books)
         got_books = []
         book_loading = false
-        after_reload(true)
     }
 
     function load_detail() {
@@ -211,7 +185,6 @@ Page {
         now_book = book_rows[index]
         book_detail = ({})
         detail_ready = false
-        detail_old = false
         show_detail = true
         detail_page.scroll_top()
         feedback = ""
@@ -232,7 +205,6 @@ Page {
 
     function reload_detail() {// 写入后先更新详情，回到列表时再重新查询。
         need_reload = true
-        detail_old = true
         load_detail()
     }
 
@@ -248,7 +220,6 @@ Page {
         detail_request = ""
         if (!result.ok || result.status !== 200) {
             detail_message = "详情获取失败：" + error_text(result)
-            after_reload(false)
             return
         }
         let book = null
@@ -256,22 +227,14 @@ Page {
             book = result.body.data
         if (!book || String(book.id) !== now_book.id) {
             detail_message = "未取得书目详情"
-            after_reload(false)
             return
         }
         let merged = Object.assign({}, now_book, book)
         merged.id = String(book.id)
-        if (detail_old) {
-            merged.status = book.status
-            merged.total_copies = book.total_copies
-            merged.available_copies = book.available_copies
-        }
         now_book = merged
         book_detail = book
         detail_ready = true
-        detail_old = false
         detail_message = ""
-        after_reload(true)
     }
 
     function got_write_result(result) { // 写操作回调
@@ -286,7 +249,6 @@ Page {
                 message += "；写入结果未确认，请刷新核对。"
                 if (show_detail) {
                     need_reload = true
-                    detail_old = true
                     detail_message = "上次写入结果未确认，请刷新详情。"
                 }
             }
@@ -299,16 +261,17 @@ Page {
         editor.close()
         remove_box.close()
         kind_list.reload()
+        show_success = true
         if (write_method === "DELETE") {
-            write_tip = "图书已下架"
+            feedback = "图书已下架"
             need_reload = false
             old_index = -1
             load_books()
         } else if (write_method === "PATCH") {
-            write_tip = "图书资料修改成功"
+            feedback = "图书资料修改成功"
             reload_detail()
         } else {
-            write_tip = "新增图书成功，可在详情中添加馆藏"
+            feedback = "新增图书成功，可在详情中添加馆藏"
             load_books()
         }
     }
@@ -415,9 +378,8 @@ Page {
         Label { text: "正在导出图书清单…"; visible: exporter.busy }
         Label {
             Layout.alignment: Qt.AlignHCenter
-            visible: page.busy && !exporter.busy
+            visible: page.busy && !page.book_loading && !exporter.busy
             text: {
-                if (page.book_loading) return "正在加载图书…"
                 if (page.loading) return "正在加载图书详情…"
                 return "正在保存…"
             }
@@ -427,6 +389,15 @@ Page {
         AdminButton { text: "重试查询"; visible: page.load_error !== ""; enabled: !page.busy; onClicked: page.load_books() }
         Label { text: "暂无匹配的图书"; visible: !(page.loading || page.load_error !== "" || book_model.count !== 0) }
 
+        Label {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            visible: page.book_loading
+            text: "正在加载图书…"
+            color: "#62736b"
+        }
         ListView {
             id: book_list
             Layout.fillWidth: true
@@ -434,7 +405,7 @@ Page {
             clip: true
             spacing: 4
             model: book_model
-            visible: !(page.load_error !== "" || book_search.loading)
+            visible: !page.book_loading && page.load_error === ""
             delegate: Rectangle {
                 id: book_row
                 required property int index
@@ -635,7 +606,6 @@ Page {
         onClosed: {
             if (copy_box.changed) {
                 page.feedback = ""
-                page.write_tip = ""
                 page.reload_detail()
             }
         }
