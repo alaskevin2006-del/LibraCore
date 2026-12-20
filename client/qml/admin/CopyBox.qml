@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
@@ -127,7 +128,7 @@ AdminDialog {
             readonly property int state_width: 100
             readonly property int button_width: 210
             readonly property int code_width: Math.floor(contentWidth - left_gap - right_gap - 2 * column_gap - state_width - button_width)
-            ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
             ColumnLayout {
                 width: copy_table.contentWidth
                 height: Math.max(0, copy_table.height - (copy_table.contentWidth > copy_table.width ? 14 : 0))
@@ -189,7 +190,7 @@ AdminDialog {
                             }
                         }
                     }
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                    ScrollBar.vertical: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
                 }
             }
         }

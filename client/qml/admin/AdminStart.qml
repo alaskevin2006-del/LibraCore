@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
@@ -115,9 +116,7 @@ Page { // 首页页面
         kind_rows = groups
         book_loading = false
         book_message = "书目总数"
-        if (book_total === 0) {
-            kind_message = "暂无图书"
-        }
+        kind_message = ""
     }
 
     function got_stats(result) { // 借阅总数和热门书目
@@ -192,7 +191,7 @@ Page { // 首页页面
     Component.onCompleted: reload_data() // 页面创建完就加载数据
 
     // 画
-    ScrollView { // 可滚动容器
+    Basic.ScrollView { // 可滚动容器
         id: scroll
         anchors.fill: parent
         clip: true // 超出 ScrollView 边界的子内容被裁剪

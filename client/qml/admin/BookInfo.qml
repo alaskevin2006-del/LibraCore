@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
 // 展示书目资料，把编辑、馆藏等点击交回图书管理页。
@@ -42,7 +43,7 @@ Page {
     function date_text() {
         // 接口只给年份时，详情就只显示年份。
         return field_text(book.published_on,
-                         field_text(book.published_year, field_text(book.publish_year, "未提供")))
+                         field_text(book.published_year, field_text(book.publish_year, "未知")))
     }
 
     Flickable {
@@ -52,7 +53,7 @@ Page {
         contentWidth: width
         contentHeight: Math.max(height, detail_content.height + 40)
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
 
         ColumnLayout {
             id: detail_content
@@ -128,7 +129,7 @@ Page {
 
                         Label {
                             Layout.fillWidth: true
-                            text: detail.field_text(detail.book.title, "未提供书名")
+                            text: detail.field_text(detail.book.title, "未知")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
                             color: "#303133"
@@ -138,10 +139,10 @@ Page {
 
                         Repeater {
                             model: [
-                                "作者：" + detail.field_text(detail.book.author, "未提供"),
-                                "出版社：" + detail.field_text(detail.book.publisher, "未提供"),
-                                "ISBN：" + detail.field_text(detail.book.isbn, "未提供"),
-                                "分类：" + detail.field_text(detail.book.category, "未提供"),
+                                "作者：" + detail.field_text(detail.book.author, "未知"),
+                                "出版社：" + detail.field_text(detail.book.publisher, "未知"),
+                                "ISBN：" + detail.field_text(detail.book.isbn, "未知"),
+                                "分类：" + detail.field_text(detail.book.category, "未知"),
                                 "出版信息：" + detail.date_text()
                             ]
                             delegate: Label {
@@ -192,12 +193,6 @@ Page {
                         }
                         Label {
                             Layout.fillWidth: true
-                            visible: detail.can_change && !detail.can_remove && !detail.busy
-                            text: "该书仍有未归还馆藏，请在全部归还后再下架。"
-                            color: "#c45656"; wrapMode: Text.Wrap
-                        }
-                        Label {
-                            Layout.fillWidth: true
                             visible: !detail.busy && (!detail.can_edit || !detail.can_change)
                             text: !detail.has_book_id ? "缺少有效书目 ID，管理操作暂不可用。"
                                   : detail.book.status === "archived" ? "该书已下架。"
@@ -231,7 +226,7 @@ Page {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: detail.field_text(detail.book.description, "暂无简介")
+                        text: detail.field_text(detail.book.description, "未知")
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
                         color: "#606266"

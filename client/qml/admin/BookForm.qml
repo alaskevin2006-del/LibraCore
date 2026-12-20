@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
 AdminDialog {
@@ -110,7 +111,7 @@ AdminDialog {
         submitted(payload)
     }
 
-    contentItem: ScrollView {
+    contentItem: Basic.ScrollView {
         id: form_scroll
         clip: true
         contentWidth: availableWidth
@@ -152,12 +153,44 @@ AdminDialog {
                     readOnly: editor.saving
                 }
                 Label { text: "分类" }
-                ComboBox {
+                Basic.ComboBox {
                     id: kind_input
                     Layout.fillWidth: true
+                    font.pixelSize: 14
                     editable: true
+                    flat: true
                     enabled: !editor.saving
+                    palette.window: "#f5f6f8"
+                    palette.base: "white"
+                    palette.text: "#303133"
+                    palette.button: "#f5f7fa"
+                    palette.buttonText: "#303133"
+                    palette.highlight: "#409eff"
+                    palette.highlightedText: "white"
+                    palette.dark: "#606266"
+                    palette.mid: "#dcdfe6"
                     validator: RegularExpressionValidator { regularExpression: /.{0,100}/ }
+                    background: Rectangle {
+                        implicitWidth: 160
+                        implicitHeight: 38
+                        radius: 6
+                        color: kind_input.enabled ? "white" : "#f5f7fa"
+                        border.color: kind_input.activeFocus ? "#409eff" : "#dcdfe6"
+                    }
+                    delegate: Basic.ItemDelegate {
+                        id: kind_option
+                        required property int index
+                        required property string modelData
+                        width: kind_input.width
+                        text: modelData
+                        font: kind_input.font
+                        highlighted: index === kind_input.highlightedIndex
+                        palette.text: kind_input.palette.text
+                        palette.highlightedText: kind_input.palette.highlightedText
+                        background: Rectangle {
+                            color: kind_option.highlighted ? "#409eff" : "#f5f6f8"
+                        }
+                    }
                 }
                 Item {}
                 Label {
@@ -176,13 +209,19 @@ AdminDialog {
                     readOnly: editor.saving
                 }
                 Label { text: "简介"; Layout.alignment: Qt.AlignTop }
-                TextArea {
+                Basic.TextArea {
                     id: description_input
                     textFormat: TextEdit.PlainText
                     Layout.fillWidth: true
                     Layout.preferredHeight: 120
                     wrapMode: TextEdit.Wrap
                     readOnly: editor.saving
+                    color: "#303133"
+                    background: Rectangle {
+                        radius: 6
+                        color: description_input.readOnly ? "#f5f7fa" : "white"
+                        border.color: description_input.activeFocus ? "#409eff" : "#dcdfe6"
+                    }
                 }
             }
             Label {

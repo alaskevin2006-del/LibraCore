@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
@@ -194,7 +195,7 @@ Page {
                 readonly property int free_width: Math.floor(contentWidth - left_gap - right_gap - 3 * column_gap - state_width - button_width)
                 readonly property int name_width: Math.floor(free_width * 0.45)
                 readonly property int email_width: free_width - name_width
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
                 ColumnLayout {
                     width: reader_table.contentWidth
                     height: Math.max(0, reader_table.height - (reader_table.contentWidth > reader_table.width ? 14 : 0))
@@ -264,7 +265,7 @@ Page {
                                 }
                             }
                         }
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ScrollBar.vertical: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
                     }
                 }
             }
@@ -288,7 +289,7 @@ Page {
             Label {
                 text: page.ready ? "共 " + page.show_readers.length + " 位读者" : "未取得总数"
             }
-            ScrollView {
+            Basic.ScrollView {
                 id: tip_scroll
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumWidth: 0
@@ -311,7 +312,7 @@ Page {
         parent: Overlay.overlay; anchors.centerIn: parent; width: Math.min(510, parent.width - 30); height: Math.min(480, parent.height - 30)
         title: page.editing ? "编辑读者资料" : "新增读者"; closePolicy: Popup.NoAutoClose
         onClosed: password_input.text = ""
-        contentItem: ScrollView {
+        contentItem: Basic.ScrollView {
             id: form_scroll; clip: true; contentWidth: availableWidth
             ColumnLayout {
                 width: form_scroll.availableWidth; enabled: !page.saving

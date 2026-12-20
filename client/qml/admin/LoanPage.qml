@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
@@ -194,7 +195,7 @@ Page {
                 readonly property int free_width: Math.floor(contentWidth - left_gap - right_gap - 6 * column_gap - 3 * date_width - state_width - button_width)
                 readonly property int book_width: Math.floor(free_width * 0.55)
                 readonly property int reader_width: free_width - book_width
-                ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+                ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
                 ColumnLayout {
                     width: loan_table.contentWidth
                     height: Math.max(0, loan_table.height - (loan_table.contentWidth > loan_table.width ? 14 : 0))
@@ -313,7 +314,7 @@ Page {
                                 }
                             }
                         }
-                        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                        ScrollBar.vertical: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
                     }
                 }
             }
@@ -337,7 +338,7 @@ Page {
             Label {
                 text: page.ready ? "共 " + page.show_rows.length + " 条记录" : "未取得总数"
             }
-            ScrollView {
+            Basic.ScrollView {
                 id: tip_scroll
                 Layout.fillWidth: true; Layout.fillHeight: true
                 Layout.minimumWidth: 0

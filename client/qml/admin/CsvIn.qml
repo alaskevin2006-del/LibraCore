@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import LibraCore.Network 1.0
@@ -211,7 +212,7 @@ Page {
         title: "图书资料预览"
         modal: true
         standardButtons: Dialog.Close
-        contentItem: ScrollView {
+        contentItem: Basic.ScrollView {
             clip: true
             TextArea {
                 readOnly: true
@@ -287,7 +288,7 @@ Page {
                     }
                 }
             }
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Basic.ScrollBar {}
         }
     }
 }

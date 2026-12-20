@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import LibraCore.Network 1.0
 
@@ -44,13 +45,16 @@ Page {
     property string feedback: "" // 通用反馈文字（成功/失败提示，显示在 Tips 里）
     property bool show_success: false // 反馈是成功（true）还是失败（false），控制提示颜色
     property string write_tip: "" // 保存成功后的提示文字，先记下，等列表/详情刷新完成（after_reload）再显示成 feedback
-    property string list_tip: "" // 列表提示（如"部分书目资料不完整"）？
     property bool show_import: false // 是否显示批量导入页
-    readonly property bool has_borrowed: now_book.total_copies > now_book.available_copies // 是否有借出，有的话不能下架
+    readonly property bool has_borrowed: { // 是否有借出，有的话不能下架
+        if (!Number.isInteger(now_book.total_copies) || !Number.isInteger(now_book.available_copies))
+            return false
+        return now_book.total_copies > now_book.available_copies
+    }
     readonly property bool loading: book_loading || detail_request !== ""
-    readonly property bool saving: save_request !== "" || copy_box.saving || exporter.busy || (csv_loader.item && csv_loader.item.saving) || false
+    readonly property bool saving: write_request !== "" || copy_box.saving || exporter.busy || (csv_loader.item && csv_loader.item.saving) || false
     readonly property bool busy: loading || saving
-    readonly property bool has_book_id: now_index >= 0 && !!now_book.id
+    readonly property bool has_book_id: now_index >= 0 && !!now_book.id // 选中了某行
 
     ListModel { id: book_model }
 
@@ -64,9 +68,9 @@ Page {
     function after_reload(ok) { // 列表/详情刷新完成后调用，处理 write_tip（延迟显示的提示）
         if (write_tip !== "") {
             show_success = ok
-            if (ok) {
+            if (ok) { // 加载成功
                 feedback = write_tip
-            } else {
+            } else { // 加载失败
                 feedback = write_tip + "；资料更新失败，请刷新核对"
             }
             write_tip = ""
@@ -85,7 +89,6 @@ Page {
         now_index = -1
         book_rows = []
         load_error = ""
-        list_tip = ""
         book_model.clear()
         book_loading = true // 加载
         book_search.search(keyword, 1, 100, now_kind) // 发请求
@@ -108,7 +111,6 @@ Page {
     }
 
     function show_books(books) {
-        let has_missing = false // 字段缺失 ？
         let rows = [] //  处理后数据
         for (let i = 0; i < books.length; i++) {
             const book = books[i]
@@ -130,20 +132,18 @@ Page {
                 status = book.status
 
             let total
-            if (book.total_copies===null){
-                total="未知"
+            if (book.total_copies === null || book.total_copies === undefined) {
+                total = "未知"
             } else {
                 total = String(book.total_copies)
             }
             let available
-            if (book.available_copies===null) {
+            if (book.available_copies === null || book.available_copies === undefined) {
                 available = "未知"
             } else {
                 available = String(book.available_copies)
             }
 
-            if (id === "" || status === "unknown")
-                has_missing = true
             let isbn = book.isbn
             if (isbn === null || isbn === undefined)
                 isbn = ""
@@ -152,8 +152,8 @@ Page {
                 category = ""
             book_model.append({ // 往listmodel加一行，用于列表显示
                 book_id: id,
-                book_title: book.title,
-                author: book.author,
+                book_title: book.title || "未知",
+                author: book.author || "未知",
                 isbn: String(isbn),
                 category: String(category),
                 total_count: total,
@@ -170,8 +170,6 @@ Page {
                     book_list.positionViewAtIndex(index, ListView.Beginning)
             })
         }
-        if (has_missing)
-            list_tip = "部分书目资料不完整"
     }
 
     function got_book_page(books, meta) { // 分页回调
@@ -249,14 +247,7 @@ Page {
     function got_detail(result) {
         detail_request = ""
         if (!result.ok || result.status !== 200) {
-            console.warn("[图书详情] HTTP", result.status, result.code, result.errorKind)
-            let message = "独立详情未取得：" + error_text(result)
-            if (detail_old) {
-                message += "。上次资料可能已过期，请刷新核对。"
-            } else {
-                message += "。当前仅展示此前已取得的资料。"
-            }
-            detail_message = message
+            detail_message = "详情获取失败：" + error_text(result)
             after_reload(false)
             return
         }
@@ -264,33 +255,26 @@ Page {
         if (result.body)
             book = result.body.data
         if (!book || String(book.id) !== now_book.id) {
-            detail_message = "详情资料不完整，当前展示此前取得的资料。"
+            detail_message = "未取得书目详情"
             after_reload(false)
             return
         }
         let merged = Object.assign({}, now_book, book)
         merged.id = String(book.id)
         if (detail_old) {
-            // 更新后未返回的状态和库存显示为未知，避免沿用旧值。
-            const keys = ["status", "total_copies", "available_copies"]
-            for (let i = 0; i < keys.length; i++) {
-                const key = keys[i]
-                if (book[key] === undefined) merged[key] = undefined
-            }
+            merged.status = book.status
+            merged.total_copies = book.total_copies
+            merged.available_copies = book.available_copies
         }
         now_book = merged
         book_detail = book
         detail_ready = true
         detail_old = false
-        if (book.status === undefined || book.total_copies === undefined || book.available_copies === undefined) {
-            detail_message = "部分状态或库存资料缺失。"
-        } else {
-            detail_message = ""
-        }
+        detail_message = ""
         after_reload(true)
     }
 
-    function got_write_result(result) {
+    function got_write_result(result) { // 写操作回调
         write_request = ""
         let expected = 200
         if (write_method === "POST") expected = 201
@@ -298,8 +282,8 @@ Page {
         if (!result.ok || result.status !== expected) {
             console.warn("[书目写操作]", write_method, "HTTP", result.status, result.code, result.errorKind)
             let message = error_text(result)
-            if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500) {
-                message += "；写入结果未确认，请关闭弹窗并刷新核对后再试。"
+            if (result.errorKind === "network" || result.status >= 500) {
+                message += "；写入结果未确认，请刷新核对。"
                 if (show_detail) {
                     need_reload = true
                     detail_old = true
@@ -428,9 +412,8 @@ Page {
             color: "#909399"
             wrapMode: Text.Wrap
         }
-        Label { Layout.fillWidth: true; text: page.list_tip; visible: text !== ""; wrapMode: Text.Wrap; color: "#909399" }
         Label { text: "正在导出图书清单…"; visible: exporter.busy }
-        BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
+        Basic.BusyIndicator { running: page.busy; visible: running; Layout.alignment: Qt.AlignHCenter }
         Label { Layout.fillWidth: true; text: page.load_error; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
         AdminButton { text: "重试查询"; visible: page.load_error !== ""; enabled: !page.busy; onClicked: page.load_books() }
         Label { text: "暂无匹配的图书"; visible: !(page.loading || page.load_error !== "" || book_model.count !== 0) }
@@ -488,7 +471,7 @@ Page {
                         color: "#303133"
                         textFormat: Text.PlainText
                         text: {
-                            let details = "ISBN：" + (book_row.isbn || "无") + "   分类：" + (book_row.category || "未分类")
+                            let details = "ISBN：" + (book_row.isbn || "未知") + "   分类：" + (book_row.category || "未知")
                                           + "   馆藏：" + book_row.total_count + "   可借：" + book_row.left_count
                             if (book_row.book_status === "archived") {
                                 details += "   已下架"
@@ -515,7 +498,7 @@ Page {
                     onClicked: page.open_detail(book_row.index)
                 }
             }
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.vertical: Basic.ScrollBar {}
         }
         Label {
             Layout.fillWidth: true
@@ -542,7 +525,7 @@ Page {
         has_book_id: page.has_book_id
         can_edit: page.can_edit
         can_change: page.can_change_copies
-        can_remove: page.can_change_copies && !page.has_borrowed
+        can_remove: page.can_change_copies
         onGo_back: page.back_list()
         onAsk_reload: page.load_detail()
         onAsk_edit: {
@@ -554,8 +537,10 @@ Page {
             copy_box.open_book(page.now_book.id, page.now_book.title)
         }
         onAsk_remove: {
-            if (!page.can_change_copies || page.has_borrowed || page.busy) return
+            if (!page.can_change_copies || page.busy) return
             page.remove_error = ""
+            if (page.has_borrowed)
+                page.remove_error = "该书仍有未归还馆藏，请在全部归还后再下架。"
             remove_box.open()
         }
     }
@@ -612,6 +597,7 @@ Page {
         contentItem: ColumnLayout {
             Label {
                 Layout.fillWidth: true
+                visible: !page.has_borrowed
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: {
@@ -621,7 +607,7 @@ Page {
                     return "确定下架《" + title + "》吗？\n\n下架后：\n· 读者不能搜索或借阅该书。\n· 现有可借馆藏不再提供借阅服务。\n· 历史借阅记录仍然保留。"
                 }
             }
-            Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#c45656"; text: "暂不支持重新上架，请谨慎操作。" }
+            Label { Layout.fillWidth: true; visible: !page.has_borrowed; wrapMode: Text.Wrap; color: "#c45656"; text: "暂不支持重新上架，请谨慎操作。" }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b3261e"; text: page.remove_error; visible: text !== "" }
         }
         footer: DialogButtonBox {
@@ -629,7 +615,7 @@ Page {
             padding: 12
             background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !page.saving; onClicked: remove_box.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: "确认下架"; red_button: true; enabled: !(page.busy || !page.can_change_copies || page.has_borrowed); onClicked: page.send_write("DELETE", "/api/v1/books/" + page.now_book.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: "确认下架"; red_button: true; visible: !page.has_borrowed; enabled: !(page.busy || !page.can_change_copies || page.has_borrowed); onClicked: page.send_write("DELETE", "/api/v1/books/" + page.now_book.id, null); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 
