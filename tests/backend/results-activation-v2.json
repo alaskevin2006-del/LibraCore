@@ -1,0 +1,6 @@
+{
+  "schema_version": 2,
+  "image": "libracore-backend:20261208",
+  "unchanged_other_containers": 19,
+  "ready": true
+}

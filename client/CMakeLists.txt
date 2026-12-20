@@ -23,6 +23,14 @@ qt_add_executable(appclient
 
 qt_add_qml_module(appclient
     URI client
+    RESOURCES resources/shuqi-login.png
+        resources/carousel/literature.jpg
+        resources/carousel/science.jpg
+        resources/carousel/history.jpg
+        resources/guides/borrow.jpg
+        resources/guides/return.jpg
+        resources/guides/care.jpg
+        resources/guides/visit.jpg
     SOURCES
         AdminCsvWriter.h
         AdminCsvReader.h

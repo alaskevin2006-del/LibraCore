@@ -20,6 +20,9 @@ RowLayout {
     property Templates.TextField inputField: TextField {
         Layout.fillWidth: true
         placeholderText: "搜索书名、作者或 ISBN"
+
+        // 按回车搜索
+        onAccepted: root.searchRequested(text.trim())
     }
     property Templates.Button actionButton: Button {
         text: "查询"

@@ -1,3 +1,5 @@
+> 本地封面补全版本要求 schema_version=3；先执行 `database/v1/migrations/003_book_covers.sql`，并配置 `LIBRA_PUBLIC_URL` 与可写、持久化的 `LIBRA_COVER_DIR`。详见 [封面服务](book-covers.md)。本次未部署或推送。
+
 # LibraCore 完整后端 v1
 
 **公网已部署（2026-12-07）**：`https://124.221.230.69:18444`。准确路径、账号交付方式及迁移/验收记录见 [服务器交付报告](../../docs/reports/backend-deployment-20261207.md)。

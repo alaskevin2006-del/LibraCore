@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
+import "../admin" as Admin
 
 // 独立详情页：接收外层传入的图书数据，只显示信息和发出返回信号。
 Page {
@@ -16,6 +17,22 @@ Page {
     property string returnLabel: "图书大厅"
     signal backRequested()
     background: Rectangle { color: "#f6f8f3" }
+
+    function showBorrowSuccess() {
+        borrowNotice.message = "借阅成功"
+    }
+
+    footer: Item {
+        implicitHeight: borrowNotice.visible ? borrowNotice.implicitHeight + 32 : 0
+        Admin.Tips {
+            id: borrowNotice
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.max(0, Math.min(1100, parent.width - 48))
+            y: 8
+            success: true
+            onDismissed: message = ""
+        }
+    }
 
     // null、未提供的字段和空文字统一显示“暂无”，数字 0 则正常保留。
     function field(value) {
@@ -183,13 +200,6 @@ Page {
                         wrapMode: Text.Wrap
                         lineHeight: 1.6
                         color: "#536b60"
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        text: "当前展示列表接口提供的数据，独立详情接口尚未接通。"
-                        color: "#62736b"
-                        font.pixelSize: 12
-                        wrapMode: Text.Wrap
                     }
                 }
             }

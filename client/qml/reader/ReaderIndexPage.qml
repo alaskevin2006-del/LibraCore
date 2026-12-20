@@ -12,12 +12,24 @@ Page {
 
     // 将当前公告的完整数据交给外层；页面栈由 ReaderHome 管理。
     signal announcementRequested(var announcement)
-    // 模拟公告数据，封面路径暂时留空；后续再替换成接口数据。
+    // 图书馆须知，沿用原卡片和详情页的数据格式。
     property var announcements: [
-        { id: "1", title: "入馆须知", summary: "请保持安静，爱护馆藏，共同维护整洁舒适的阅读环境。", cover: "", time: "2026-11-23", body: "亲爱的读者：\n\n欢迎来到 LibraCore 图书馆。进入阅览区域后，请保持安静，将手机调至静音模式。\n\n请爱护公共设施与馆藏图书，保持座位及周边环境整洁。离馆前请带好随身物品。\n\n感谢你的理解与配合。\n\n（以上为界面演示内容，正式公告以后端发布为准。）" },
-        { id: "2", title: "图书借阅温馨提示", summary: "借阅前请核对书目信息，归还请到服务台由管理员办理。", cover: "", time: "2026-11-22", body: "亲爱的读者：\n\n借阅前，请核对图书名称及可借数量。在图书详情页确认借阅后，可到“我的借阅”查看记录。\n\n归还请到服务台由管理员办理，办理后重新查询借阅记录及可借数量。具体借期和应还日期以后续确认的系统规则为准。\n\n（以上为界面演示内容。）" },
-        { id: "3", title: "本月新书上架通知", summary: "文学、历史与科学类新书已上架，欢迎前往图书大厅查看。", cover: "", time: "2026-11-21", body: "亲爱的读者：\n\n本月新增文学、历史与科学类图书。欢迎前往图书大厅，通过分类或书名搜索寻找感兴趣的书籍。\n\n实际馆藏、可借数量及上架情况，请以图书大厅返回的信息为准。\n\n（以上为模拟上新公告，不代表真实馆藏变更。）" },
-        { id: "4", title: "文明阅读倡议", summary: "轻拿轻放，不折页、不涂画，让好书与更多读者相遇。", cover: "", time: "2026-11-20", body: "亲爱的读者：\n\n一本好书可以陪伴很多人。阅读时请轻拿轻放，不折页、不涂画；如发现图书破损，请向工作人员反馈。\n\n请保持安静，不在阅览区域追逐打闹。让我们共同维护舒适的阅读环境。\n\n（以上为界面演示内容。）" }
+        {
+            id: "1", title: "借阅规则", summary: "了解借阅流程，开启阅读之旅。", cover: Qt.resolvedUrl("../../resources/guides/borrow.jpg"), time: "",
+            body: "1. 读者登录个人账号后，即可浏览馆藏图书并进行借阅。\n\n2. 仅可借阅当前有可用库存的图书。\n\n3. 每本图书的默认借阅期限为一个月，具体以系统显示的应还日期为准。\n\n4. 借阅成功后，可在「我的借阅」中查看借阅记录及归还期限。"
+        },
+        {
+            id: "2", title: "归还须知", summary: "按时归还图书，让好书继续流转。", cover: Qt.resolvedUrl("../../resources/guides/return.jpg"), time: "",
+            body: "1. 请在规定的借阅期限内将图书归还至图书馆。\n\n2. 归还时请确保图书完整，并由管理员办理归还手续。\n\n3. 超过应还日期仍未归还的图书，系统将标记为已逾期。\n\n4. 请及时关注「我的借阅」中的逾期提醒，尽快归还逾期图书。"
+        },
+        {
+            id: "3", title: "图书爱护", summary: "珍惜每一本书，延续知识的温度。", cover: Qt.resolvedUrl("../../resources/guides/care.jpg"), time: "",
+            body: "1. 请妥善保管所借图书，保持书籍整洁、完整。\n\n2. 请勿在图书上涂写、标记、折页或撕毁书页。\n\n3. 请避免图书受潮、污损及其他人为损坏。\n\n4. 如发现图书破损或不慎遗失，请及时联系图书管理员处理。"
+        },
+        {
+            id: "4", title: "入馆须知", summary: "文明阅读，共享安静舒适的空间。", cover: Qt.resolvedUrl("../../resources/guides/visit.jpg"), time: "",
+            body: "1. 请保持馆内安静，将手机调至静音或振动模式。\n\n2. 请保持阅读区域整洁，自觉维护公共环境。\n\n3. 请爱护馆内公共设施，合理使用阅读座位。\n\n4. 请遵守图书馆管理规定，共同营造良好的阅读氛围。"
+        }
     ]
     background: Rectangle { color: "transparent" }
 
@@ -52,16 +64,16 @@ Page {
                     Layout.fillWidth: true
                     // 模拟轮播数据，后续由接口提供标题和关联图书。
                     banners: [
-                        { title: "精选推荐 · 文学", color: "#e2ede1", imageSource: "", bookId: "1" },
-                        { title: "精选推荐 · 科学", color: "#e1edee", imageSource: "", bookId: "2" },
-                        { title: "精选推荐 · 历史", color: "#f6ead3", imageSource: "", bookId: "3" }
+                        { title: "在文字里栖息", category: "文学", tagline: "翻开一页，遇见另一个自己。", imageSource: Qt.resolvedUrl("../../resources/carousel/literature.jpg"), bookId: "1" },
+                        { title: "探索未知宇宙", category: "科学", tagline: "从一个疑问，出发去往星辰。", alignBottom: true, imageSource: Qt.resolvedUrl("../../resources/carousel/science.jpg"), bookId: "2" },
+                        { title: "翻开千年往事", category: "历史", tagline: "从一页书，走进一座古城。", mirrorPhoto: true, imageSource: Qt.resolvedUrl("../../resources/carousel/history.jpg"), bookId: "3" }
                     ]
                 }
 
                 // 轮播下方展示公告标题和两列卡片。
                 Label {
                     Layout.fillWidth: true
-                    text: "图书管理规则公告"
+                    text: "图书馆须知"
                     font.pixelSize: 27
                     font.family: "SimSun"
                     font.bold: true

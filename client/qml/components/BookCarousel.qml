@@ -80,49 +80,54 @@ Item {
             // z 越大越靠前，确保居中卡片盖在两侧卡片上。
             z: emphasis * 2
 
-            Rectangle {
-                anchors.centerIn: parent
-                width: parent.width
-                height: parent.height
-                radius: 10
-                // || 在未提供有效颜色值时使用默认色。
-                color: card.modelData.color || "#e2ede1"
-                gradient: card.index === carousel.currentIndex ? featuredGradient : null
-                Gradient {
-                    id: featuredGradient
-                    orientation: Gradient.Horizontal
-                    GradientStop { position: 0.25; color: "#e2eddf" }
-                    GradientStop { position: 1; color: "#f5eed5" }
-                }
-
-                // 预留图片入口。外部传入 imageSource 后自动显示，无需修改组件。
-                // 图片内缩，避免矩形图片覆盖外层卡片的圆角。
+            Item {
+                anchors.fill: parent
+                clip: true
                 Image {
                     id: bannerImage
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    // 目前首页传空字符串；以后填图片资源路径即可。
+                    width: parent.width
+                    height: card.modelData.alignBottom ? Math.max(parent.height, width * sourceSize.height / Math.max(1, sourceSize.width)) : parent.height
+                    y: (parent.height - height) * 0.72
                     source: card.modelData.imageSource || ""
-                    // 保持比例并填满区域，超出部分裁切，图片不会拉伸变形。
                     fillMode: Image.PreserveAspectCrop
-                    // 本地图片也使用异步加载，减少加载时对界面的阻塞。
+                    verticalAlignment: Image.AlignVCenter
+                    mirror: !!card.modelData.mirrorPhoto
                     asynchronous: true
-                    // 图片加载完成后才显示；失败或尚未加载时显示文字占位。
-                    visible: status === Image.Ready
                 }
-
-                Text {
-                    anchors.centerIn: parent
-                    width: parent.width - 32
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    text: card.modelData.title || "推荐图书"
-                    font.family: "SimSun"
-                    font.bold: true
-                    font.pixelSize: card.index === carousel.currentIndex ? 36 : 23
-                    color: "#203f36"
-                    // 未配置图片或加载失败时，保留文字占位。
-                    visible: bannerImage.status !== Image.Ready
+                Rectangle {
+                    anchors.fill: parent
+                    opacity: card.emphasis
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: "#faf8ef" }
+                        GradientStop { position: 0.32; color: "#f2faf8ef" }
+                        GradientStop { position: 0.68; color: "#00faf8ef" }
+                    }
+                }
+                Column {
+                    x: parent.width * 0.055
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 14
+                    opacity: Math.max(0, card.emphasis * 2 - 1)
+                    Text {
+                        text: "精选推荐  ·  " + card.modelData.category
+                        color: "#466757"
+                        font.pixelSize: 14
+                        font.letterSpacing: 2
+                    }
+                    Text {
+                        text: card.modelData.title
+                        font.family: "SimSun"
+                        font.bold: true
+                        font.pixelSize: Math.round(card.width * 0.054)
+                        color: "#203f36"
+                    }
+                    Rectangle { width: 46; height: 2; color: "#b88c48" }
+                    Text {
+                        text: card.modelData.tagline
+                        color: "#315345"
+                        font.pixelSize: Math.max(13, Math.round(card.width * 0.024))
+                    }
                 }
 
                 // TapHandler 只处理点击，不抢占 PathView 的拖动手势。

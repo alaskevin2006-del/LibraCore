@@ -40,6 +40,7 @@ Page {
     property int copyPage: 1
     property var collectedLoans: []
     property string loanMessage: ""
+    signal borrowSucceeded(var bookId)
     readonly property bool borrowing: copyRequest !== "" || borrowRequest !== ""
     function loadLoans() {
         if (previewMode || loanRequest !== "") return
@@ -87,9 +88,8 @@ Page {
                 return
             }
             if (kind === "borrow") {
-                readerHome.loanMessage = "借阅成功"
                 readerHome.loadLoans()
-                readerHome.loanMessage = "借阅成功"
+                readerHome.borrowSucceeded(readerHome.pendingBook.id)
                 // 服务端重新查询库存，避免使用旧的列表数量。
                 readerHome.refreshBookRequest = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(readerHome.pendingBook.id), {}, null, false)
                 return
@@ -194,6 +194,41 @@ Page {
     QtObject {
         id: favoritesStore
         property var books: []
+        property string requestId: ""
+        readonly property bool refreshing: requestId !== ""
+        property string refreshError: ""
+        property var pendingIds: []
+        property var updates: ({})
+        function refresh() {
+            if (refreshing) return
+            refreshError = ""
+            pendingIds = books.map(book => String(book.id))
+            updates = ({})
+            requestNext()
+        }
+        function requestNext() {
+            if (pendingIds.length) {
+                requestId = ApiClient.request("GET", "/api/v1/books/" + encodeURIComponent(pendingIds[0]), {}, null, false)
+                return
+            }
+            // 使用当前收藏列表，避免刷新期间取消的收藏重新出现。
+            books = books.map(book => updates[String(book.id)] || book)
+            readerHome.refreshedBooks = Object.assign({}, readerHome.refreshedBooks, updates)
+            requestId = ""
+        }
+        property Connections responses: Connections {
+            target: ApiClient
+            function onRequestFinished(id, result) {
+                if (!favoritesStore.refreshing || id !== favoritesStore.requestId) return
+                const bookId = favoritesStore.pendingIds.shift()
+                const book = result.ok && result.body && result.body.data
+                if (book && String(book.id) === bookId)
+                    favoritesStore.updates[bookId] = book
+                else
+                    favoritesStore.refreshError = "部分图书刷新失败，已保留原信息。"
+                favoritesStore.requestNext()
+            }
+        }
         function contains(book) {
             return book && book.id !== undefined && books.some(item => String(item.id) === String(book.id))
         }
@@ -347,6 +382,7 @@ Page {
     Component {
         id: booksComponent
         ReaderBooksPage {
+            onRefreshRequested: readerHome.refreshedBooks = ({})
             onBookRequested: function(book) { readerHome.openBook(book) }
             // 覆盖该页面的背景：白色面板，圆角半径为 12。
             background: Rectangle { color: "#fffefa"; radius: 12 }
@@ -374,6 +410,7 @@ Page {
     Component {
         id: bookDetailComponent
         BookDetailPage {
+            id: bookDetail
             property var sourceBook: ({})
             book: readerHome.currentBook(sourceBook)
             favoriteStore: favoritesStore
@@ -381,6 +418,13 @@ Page {
             borrowed: readerHome.isBorrowed(book)
             borrowing: readerHome.borrowing
             message: readerHome.loanMessage
+            Connections {
+                target: readerHome
+                function onBorrowSucceeded(bookId) {
+                    if (String(bookDetail.sourceBook.id) === String(bookId))
+                        bookDetail.showBorrowSuccess()
+                }
+            }
             onBorrowRequested: function(book) {
                 readerHome.borrowBook(book)
             }
