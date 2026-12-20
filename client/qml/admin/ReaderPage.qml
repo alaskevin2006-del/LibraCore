@@ -352,7 +352,7 @@ Page {
                 AdminField { id: password_input; Layout.fillWidth: true; visible: !page.editing; echoMode: TextInput.Password }
                 Label { text: "读者姓名 *" }
                 AdminField { id: name_input; Layout.fillWidth: true; maximumLength: 100 }
-                Label { text: "邮箱（可选）" }
+                Label { text: "邮箱" }
                 AdminField { id: email_input; Layout.fillWidth: true }
                 Label { Layout.fillWidth: true; text: page.form_error; visible: text !== ""; color: "#c45656"; wrapMode: Text.Wrap }
             }

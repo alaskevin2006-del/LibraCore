@@ -87,7 +87,8 @@ Page {
         for (let i = 1; i < records.length; i++) {
             let values = records[i]
             if (values.every(function(s) { return s.trim() === "" })) continue
-            let prefix = "第 " + (i + 1) + " 行："
+            let row_number = result.length + 1
+            let prefix = "第" + row_number + "行："
             if (values.length !== header.length) throw new Error(prefix + "列数与表头不一致")
             let body = {}
             for (let j = 0; j < header.length; j++) {
@@ -112,7 +113,7 @@ Page {
             }
             if (isbns.has(body.isbn)) throw new Error(prefix + "文件内 ISBN 重复")
             isbns.add(body.isbn)
-            result.push({ number: i + 1, body: body, state: "待导入" })
+            result.push({ number: row_number, body: body, state: "待导入" })
             if (result.length > 200) throw new Error("单次最多导入 200 条，请分批处理")
         }
         if (result.length === 0) throw new Error("没有可导入的书目")
@@ -145,11 +146,11 @@ Page {
         if (!running || request_id !== "") return
         if (next_row >= rows.length) {
             running = false
-            message = "已导入 " + imported_count + " 种图书"
+            message = "导入完成：已导入 " + imported_count + " 种图书"
             return
         }
         set_state(next_row, "正在导入")
-        message = "正在导入 " + (next_row + 1) + "/" + rows.length
+        message = "正在导入：已导入 " + imported_count + " 种图书"
         request_id = ApiClient.request("POST", "/api/v1/books", {}, rows[next_row].body, true)
     }
 
@@ -183,13 +184,13 @@ Page {
             // 回复出错时书目可能已经写入，先停下来让管理员核对。
             let uncertain = result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)
             let detail = "导入失败"
-            if (result.code === "DUPLICATE_RESOURCE") detail = "ISBN 已存在"
+            if (result.code === "DUPLICATE_RESOURCE") detail = "ISBN已存在"
             else if (result.status === 401) detail = "请重新登录"
             else if (result.status === 403) detail = "没有导入权限"
             else if (uncertain) detail = "结果未确认，请核对书目"
             page.set_state(page.next_row, detail)
             page.running = false
-            page.message = "已导入 " + page.imported_count + " 种，第 " + page.rows[page.next_row].number + " 行：" + detail
+            page.message = "导入失败：已导入" + page.imported_count + "种图书，第" + page.rows[page.next_row].number + "行" + detail
         }
     }
 
@@ -260,41 +261,89 @@ Page {
             AdminButton { text: "开始导入"; main_button: true; enabled: page.can_import; onClicked: sure_box.open() }
         }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; visible: text !== ""; textFormat: Text.PlainText; color: "#203f36" }
-        ProgressBar { Layout.fillWidth: true; visible: page.attempted; from: 0; to: Math.max(1, page.rows.length); value: page.imported_count }
-        ListView {
+        Flickable {
+            id: book_table
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
-            spacing: 5
-            model: page.rows
-            delegate: Rectangle {
-                id: row
-                required property var modelData
-                width: ListView.view.width
-                height: 65
-                radius: 8
-                color: "#eef3eb"
-                RowLayout {
-                    anchors.fill: parent
-                    anchors.margins: 10
-                    Label { text: "#" + row.modelData.number; color: "#62736b" }
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.title; elide: Text.ElideRight; font.bold: true }
-                        Label { Layout.fillWidth: true; textFormat: Text.PlainText; text: row.modelData.body.author + "  ·  ISBN: " + row.modelData.body.isbn; elide: Text.ElideRight }
+            flickableDirection: Flickable.HorizontalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: Math.max(width, 1048)
+            contentHeight: height
+            ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
+
+            // 简介只在预览里显示。
+            readonly property var columns: page.fields.slice(0, 6)
+            readonly property var widths: [160 + contentWidth - 1048, 110, 150, 125, 95, 110]
+
+            RowLayout {
+                x: 10
+                height: 32
+                spacing: 12
+                Repeater {
+                    model: book_table.columns
+                    TableText {
+                        required property int index
+                        required property string modelData
+                        column_width: book_table.widths[index]
+                        text: page.field_names[modelData]
+                        font.bold: true
                     }
-                    Label { text: row.modelData.state; color: row.modelData.state === "导入成功" ? "#305e4d" : "#536b60" }
-                    AdminButton {
-                        text: "预览"
-                        enabled: !page.running
-                        onClicked: {
-                            page.look_row = row.modelData
-                            look_box.open()
+                }
+                TableText { column_width: 100; text: "状态"; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+                TableText { column_width: 80; text: "操作"; font.bold: true; horizontalAlignment: Text.AlignHCenter }
+            }
+            ListView {
+                y: 36
+                width: book_table.contentWidth
+                height: Math.max(0, book_table.height - y - 16)
+                clip: true
+                spacing: 4
+                model: page.rows
+                delegate: Rectangle {
+                    id: row
+                    required property var modelData
+                    width: ListView.view.width
+                    height: 64
+                    radius: 8
+                    color: "#eef3eb"
+                    border.color: "#dce6da"
+                    RowLayout {
+                        x: 10
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 12
+                        Repeater {
+                            model: book_table.columns
+                            TableText {
+                                required property int index
+                                required property string modelData
+                                column_width: book_table.widths[index]
+                                text: row.modelData.body[modelData] || "暂无"
+                                textFormat: Text.PlainText
+                                maximumLineCount: 1
+                                font.bold: index === 0
+                                color: "#203f36"
+                            }
+                        }
+                        TableText {
+                            column_width: 100
+                            text: row.modelData.state
+                            horizontalAlignment: Text.AlignHCenter
+                            color: row.modelData.state === "导入成功" ? "#305e4d" : "#536b60"
+                        }
+                        AdminButton {
+                            Layout.preferredWidth: 80
+                            text: "预览"
+                            enabled: !page.running
+                            onClicked: {
+                                page.look_row = row.modelData
+                                look_box.open()
+                            }
                         }
                     }
                 }
+                ScrollBar.vertical: Basic.ScrollBar {}
             }
-            ScrollBar.vertical: Basic.ScrollBar {}
         }
     }
 }
