@@ -327,7 +327,7 @@ Page {
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 visible: !(page.ready) || text !== ""
-                text: page.loading ? "正在加载借阅记录…" : page.load_error !== "" ? page.load_error : page.keyword !== "" && !page.readers_ready ? (directory.loading ? "正在加载读者名单…" : "读者搜索暂不可用：" + page.reader_error) : page.ready && page.show_rows.length === 0 ? "暂无符合条件的借阅记录" : ""
+                text: page.loading ? "正在加载借阅记录…" : page.load_error !== "" ? page.load_error : page.keyword !== "" && !page.readers_ready ? (directory.loading ? "" : "读者搜索暂不可用：" + page.reader_error) : page.ready && page.show_rows.length === 0 ? "暂无符合条件的借阅记录" : ""
                 color: !page.loading && (page.load_error !== "" || (page.keyword !== "" && !page.readers_ready && page.reader_error !== "")) ? "#c45656" : "#62736b"
             }
         }
@@ -353,7 +353,6 @@ Page {
                     spacing: 4
                     Tips { Layout.fillWidth: true; message: page.feedback; success: page.success; onDismissed: page.feedback = "" }
                     Label { Layout.fillWidth: true; visible: page.reader_error !== "" && page.keyword === ""; text: "读者搜索暂不可用：" + page.reader_error; color: "#c45656"; wrapMode: Text.Wrap; textFormat: Text.PlainText }
-                    Label { Layout.fillWidth: true; visible: directory.loading && page.keyword === ""; text: "正在加载读者名单…"; color: "#62736b"; wrapMode: Text.Wrap }
                     Label { Layout.fillWidth: true; visible: page.ready && page.keyword !== "" && page.no_reader; text: "部分借阅记录缺少对应读者资料，搜索结果可能不完整。"; color: "#c45656"; wrapMode: Text.Wrap }
                     Label { Layout.fillWidth: true; visible: page.ready && !page.dates_known; text: "部分记录缺少有效应还日期，逾期统计可能不完整。"; color: "#c45656"; wrapMode: Text.Wrap }
                 }

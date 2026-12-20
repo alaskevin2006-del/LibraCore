@@ -192,9 +192,11 @@ Page {
                 readonly property int column_gap: 10
                 readonly property int state_width: 90
                 readonly property int button_width: 190
-                readonly property int free_width: Math.floor(contentWidth - left_gap - right_gap - 3 * column_gap - state_width - button_width)
-                readonly property int name_width: Math.floor(free_width * 0.45)
-                readonly property int email_width: free_width - name_width
+                readonly property int free_width: Math.floor(contentWidth - left_gap - right_gap - 5 * column_gap - state_width - button_width)
+                readonly property int time_width: 150
+                readonly property int name_width: Math.floor((free_width - time_width) * 0.24)
+                readonly property int account_width: Math.floor((free_width - time_width) * 0.30)
+                readonly property int email_width: free_width - time_width - name_width - account_width
                 ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
                 ColumnLayout {
                     width: reader_table.contentWidth
@@ -207,13 +209,25 @@ Page {
                             spacing: reader_table.column_gap
                             TableText {
                                 column_width: reader_table.name_width
-                                text: "姓名 / 账号"
+                                text: "姓名"
+                                font.bold: true
+                                horizontalAlignment: Text.AlignLeft
+                            }
+                            TableText {
+                                column_width: reader_table.account_width
+                                text: "账号"
                                 font.bold: true
                                 horizontalAlignment: Text.AlignLeft
                             }
                             TableText {
                                 column_width: reader_table.email_width
-                                text: "邮箱 / 开户时间"
+                                text: "邮箱"
+                                font.bold: true
+                                horizontalAlignment: Text.AlignLeft
+                            }
+                            TableText {
+                                column_width: reader_table.time_width
+                                text: "开户时间"
                                 font.bold: true
                                 horizontalAlignment: Text.AlignLeft
                             }
@@ -242,13 +256,29 @@ Page {
                             RowLayout {
                                 anchors.fill: parent; anchors.leftMargin: reader_table.left_gap; anchors.rightMargin: reader_table.right_gap
                                 anchors.topMargin: 6; anchors.bottomMargin: 6; spacing: reader_table.column_gap
-                                ColumnLayout { Layout.minimumWidth: reader_table.name_width; Layout.preferredWidth: reader_table.name_width; Layout.maximumWidth: reader_table.name_width; spacing: 4
-                                    Label { Layout.fillWidth: true; text: row.modelData.display_name; textFormat: Text.PlainText; color: "#203f36"; font.bold: true; elide: Text.ElideRight }
-                                    Label { Layout.fillWidth: true; text: row.modelData.username; textFormat: Text.PlainText; elide: Text.ElideRight; color: "#536b60" }
+                                TableText {
+                                    column_width: reader_table.name_width
+                                    text: row.modelData.display_name
+                                    textFormat: Text.PlainText
+                                    color: "#203f36"
+                                    font.bold: true
                                 }
-                                ColumnLayout { Layout.minimumWidth: reader_table.email_width; Layout.preferredWidth: reader_table.email_width; Layout.maximumWidth: reader_table.email_width; spacing: 4
-                                    Label { Layout.fillWidth: true; text: row.modelData.email || "未填写"; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 12 }
-                                    Label { Layout.fillWidth: true; text: page.show_time(row.modelData.created_at); font.pixelSize: 12; elide: Text.ElideRight }
+                                TableText {
+                                    column_width: reader_table.account_width
+                                    text: row.modelData.username
+                                    textFormat: Text.PlainText
+                                    color: "#536b60"
+                                }
+                                TableText {
+                                    column_width: reader_table.email_width
+                                    text: row.modelData.email || "未填写"
+                                    textFormat: Text.PlainText
+                                    font.pixelSize: 12
+                                }
+                                TableText {
+                                    column_width: reader_table.time_width
+                                    text: page.show_time(row.modelData.created_at)
+                                    font.pixelSize: 12
                                 }
                                 TableText {
                                     column_width: reader_table.state_width
