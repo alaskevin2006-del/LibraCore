@@ -1,5 +1,7 @@
 # 数据库初始化与维护（zyj）
 
+需要批量导入真实图书和封面时，请看[带封面批量入库](catalog/README.md)。导入后不要重跑会清空旧记录的种子脚本。
+
 > 对应 README 第 7 节要求的 `database/README.md`；数据模型见 [`docs/database-dictionary.md`](../docs/database-dictionary.md)。
 
 ## 1. 环境要求

@@ -1,0 +1,2 @@
+Pillow>=10.3
+PyMySQL[rsa]>=1.1.1
