@@ -73,7 +73,10 @@ def read_catalog(manifest, cache, download=False):
             path = cache / (key + ".jpg")
             if not path.exists() and download:
                 url = row["image_url"]
-                if not re.fullmatch(r"https://(images\.gr-assets\.com/books|img[0-9]+\.doubanio\.com/view/subject)/[a-zA-Z0-9/]+\.jpg", url):
+                if not re.fullmatch(
+                    r"https://(?:images\.gr-assets\.com/books|img[0-9]+\.doubanio\.com/view/subject"
+                    r"|cdn\.weread\.qq\.com/weread/cover)/[a-zA-Z0-9_/-]+\.jpg", url
+                ):
                     raise ValueError(f"{key} 不支持的图片来源")
                 with urllib.request.urlopen(url, timeout=20) as response:
                     data = response.read(MAX_BYTES + 1)
@@ -118,7 +121,7 @@ def import_books(db, records, public_url, cover_dir, copies):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--csv", type=Path, default=ROOT / "books.csv")
+    parser.add_argument("--csv", type=Path, default=ROOT / "books_zh.csv")
     parser.add_argument("--cache", type=Path, default=ROOT / "covers")
     parser.add_argument("--download", action="store_true", help="下载缺失的 JPEG 并校验摘要")
     parser.add_argument("--apply", action="store_true", help="写入指定数据库和封面目录")
