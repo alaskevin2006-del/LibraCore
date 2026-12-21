@@ -23,7 +23,10 @@ Page {
         visibleBooks.clear()
         let pageBooks = filteredBooks.slice((currentPage - 1) * 6, currentPage * 6)
         for (let book of pageBooks)
-            visibleBooks.append({ bookTitle: String(book.title || book.bookTitle || "暂无书名") })
+            visibleBooks.append({
+                bookTitle: String(book.title || book.bookTitle || "暂无书名"),
+                cover_url: String(book.cover_url || "")
+            })
     }
     onFilteredBooksChanged: updateVisibleBooks()
     onCurrentPageChanged: updateVisibleBooks()

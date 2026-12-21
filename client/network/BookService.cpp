@@ -67,6 +67,8 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
                 }
                 auto row = book.toVariantMap();
                 row.insert("bookTitle", book.value("title").toString());
+                // Keep a stable string role when a page mixes legacy and illustrated books.
+                row.insert("cover_url", book.value("cover_url").toString());
                 row.insert("isbn", book.value("isbn").toString());
                 books.append(row);
             }
