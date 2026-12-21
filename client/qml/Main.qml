@@ -4,6 +4,7 @@ import LibraCore.Network 1.0
 import "reader"
 import "admin"
 import "auth"
+import "components"
 
 ApplicationWindow {
     id: window
@@ -17,9 +18,13 @@ ApplicationWindow {
     property var currentUser: null
     property double expiresAt: 0
 
+    footer: BottomNotice { id: sessionNotice }
     function logout() {
         if (currentUser !== null)
             ApiClient.request("POST", "/api/v1/auth/logout", {}, null, true)
+        clearSession()
+    }
+    function clearSession() {
         ApiClient.clearAccessToken()
         currentUser = null
         expiresAt = 0
@@ -47,6 +52,7 @@ ApplicationWindow {
         id: loginPage
         LoginPage {
             onLoginSucceeded: function(user, expiresIn) {
+                sessionNotice.show("")
                 window.expiresAt = Date.now() + expiresIn * 1000
                 window.currentUser = user
             }
@@ -58,6 +64,10 @@ ApplicationWindow {
             currentUser: window.currentUser || ({})
             displayName: window.currentUser ? window.currentUser.display_name : ""
             onLogoutRequested: window.logout()
+            onPasswordChanged: {
+                window.clearSession()
+                sessionNotice.show("密码修改成功，请使用新密码重新登录", true)
+            }
         }
     }
     Component {

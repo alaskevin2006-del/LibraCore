@@ -16,7 +16,7 @@ Page {
     property var announcements: [
         {
             id: "1", title: "借阅规则", summary: "了解借阅流程，开启阅读之旅。", cover: Qt.resolvedUrl("../../resources/guides/borrow.jpg"), time: "",
-            body: "1. 读者登录个人账号后，即可浏览馆藏图书并进行借阅。\n\n2. 仅可借阅当前有可用库存的图书。\n\n3. 每本图书的默认借阅期限为一个月，具体以系统显示的应还日期为准。\n\n4. 借阅成功后，可在「我的借阅」中查看借阅记录及归还期限。"
+            body: "1. 读者登录个人账号后，即可浏览馆藏图书并进行借阅。\n\n2. 仅可借阅当前有可用库存的图书。\n\n3. 每位读者最多同时借阅 5 本书。\n\n4. 每本图书的默认借阅期限为一个月，具体以系统显示的应还日期为准。\n\n5. 借阅成功后，可在「我的借阅」中查看借阅记录及归还期限。"
         },
         {
             id: "2", title: "归还须知", summary: "按时归还图书，让好书继续流转。", cover: Qt.resolvedUrl("../../resources/guides/return.jpg"), time: "",

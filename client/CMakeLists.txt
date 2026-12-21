@@ -38,6 +38,7 @@ qt_add_qml_module(appclient
         qml/Main.qml
         qml/reader/ReaderHome.qml
         qml/reader/ReaderIndexPage.qml
+        qml/components/BottomNotice.qml
         qml/reader/BookDetailPage.qml
         qml/reader/MyFavoritesPage.qml
         qml/reader/MyLoansPage.qml
