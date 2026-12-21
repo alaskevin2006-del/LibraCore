@@ -8,6 +8,7 @@ Page {
     id: readerBooksPage
     // 发送完整图书数据，页面跳转交给 ReaderHome。
     signal bookRequested(var book)
+    signal refreshRequested()
 
     // 页面创建完成后，显示全部图书
     Component.onCompleted: {
@@ -16,7 +17,7 @@ Page {
     }
 
     // 左右布局：左侧固定宽度，右侧使用剩余空间。
-    background: Rectangle { color: "#f5f6f8" }
+    background: Rectangle { color: "#f6f8f3" }
     RowLayout {
         anchors.fill: parent
         anchors.margins: 20
@@ -28,8 +29,8 @@ Page {
             Layout.preferredHeight: sidebarContent.implicitHeight + 40
             Layout.alignment: Qt.AlignTop
             radius: 16
-            color: "white"
-            border.color: "#f0f1f4"
+            color: "#fffefa"
+            border.color: "#dce6da"
 
             ColumnLayout {
                 id: sidebarContent
@@ -42,8 +43,9 @@ Page {
                 Label {
                     text: "···  内容分类"
                     font.pixelSize: 14
+                    font.family: "SimSun"
                     font.bold: true
-                    color: "#303b4c"
+                    color: "#203f36"
                     Layout.alignment: Qt.AlignHCenter
                 }
                 Rectangle {
@@ -51,11 +53,11 @@ Page {
                     Layout.topMargin: 4
                     Layout.bottomMargin: 4
                     implicitHeight: 1
-                    color: "#f0f1f4"
+                    color: "#dce6da"
                 }
                 ScrollView {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260)
+                    Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260, Math.max(48, readerBooksPage.height - 325))
                     clip: true
                     Column {
                         id: categoryColumn
@@ -72,7 +74,7 @@ Page {
                                 readonly property bool selected: readerBooksPage.activeCategory === modelData
                                 contentItem: Text {
                                     text: categoryButton.text
-                                    color: categoryButton.selected ? "white" : "#626e7f"
+                                    color: categoryButton.selected ? "#fffefa" : "#536b60"
                                     font.pixelSize: 13
                                     elide: Text.ElideRight
                                     verticalAlignment: Text.AlignVCenter
@@ -80,7 +82,7 @@ Page {
                                 }
                                 background: Rectangle {
                                     radius: 8
-                                    color: categoryButton.selected ? "#293749" : categoryButton.hovered ? "#edf1f6" : "transparent"
+                                    color: categoryButton.selected ? "#305e4d" : categoryButton.hovered ? "#e2ede1" : "transparent"
                                 }
                                 onClicked: {
                                     readerBooksPage.activeCategory = modelData
@@ -105,16 +107,16 @@ Page {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 38
                     Layout.topMargin: 8
-                    placeholderText: "输入书名或 ISBN"
+                    placeholderText: "搜索书名、作者或 ISBN"
                     font.pixelSize: 12
-                    color: "#303b4c"
-                    placeholderTextColor: "#a0a7b3"
+                    color: "#203f36"
+                    placeholderTextColor: "#62736b"
                     leftPadding: 12
                     rightPadding: 12
                     background: Rectangle {
                         radius: 8
-                        color: "#f6f8fa"
-                        border.color: searchInput.activeFocus ? "#2999d5" : "#e4e8ef"
+                        color: "#f6f8f3"
+                        border.color: searchInput.activeFocus ? "#305e4d" : "#dce6da"
                     }
                     onAccepted: readerBooksPage.searchBooks(text.trim())
                 }
@@ -125,14 +127,14 @@ Page {
                     Layout.preferredHeight: 36
                     contentItem: Text {
                         text: searchButton.text
-                        color: "white"
+                        color: "#fffefa"
                         font.pixelSize: 12
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
                         radius: 8
-                        color: searchButton.down ? "#2186ba" : searchButton.hovered ? "#3aa5de" : "#2999d5"
+                        color: searchButton.down ? "#214637" : searchButton.hovered ? "#467961" : "#305e4d"
                     }
                     onClicked: readerBooksPage.searchBooks(searchInput.text.trim())
                 }
@@ -143,20 +145,45 @@ Page {
                     Layout.preferredHeight: 36
                     contentItem: Text {
                         text: resetButton.text
-                        color: "#626e7f"
+                        color: "#536b60"
                         font.pixelSize: 12
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
                     background: Rectangle {
                         radius: 8
-                        color: resetButton.hovered ? "#edf1f6" : "#f6f8fa"
-                        border.color: "#e4e8ef"
+                        color: resetButton.hovered ? "#e2ede1" : "#f6f8f3"
+                        border.color: "#dce6da"
                     }
                     onClicked: {
                         readerBooksPage.activeCategory = ""
                         searchInput.text = ""
                         readerBooksPage.searchBooks("")
+                    }
+                }
+                Button {
+                    id: refreshButton
+                    enabled: !booksApi.loading && !categoryApi.loading && !nextBatch.running && !categoryNext.running
+                    text: enabled ? "刷新" : "正在加载…"
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: resetButton.Layout.preferredHeight
+                    contentItem: Text {
+                        text: refreshButton.text
+                        color: "#536b60"
+                        font.pixelSize: 12
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 8
+                        color: refreshButton.hovered ? "#e2ede1" : "#f6f8f3"
+                        border.color: "#dce6da"
+                    }
+                    onClicked: {
+                        readerBooksPage.refreshRequested()
+                        readerBooksPage.searchBooks(readerBooksPage.activeKeyword)
+                        readerBooksPage.categories = []
+                        categoryApi.search("", 1, 100)
                     }
                 }
             }
@@ -166,7 +193,7 @@ Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 12
-            color: "white"
+            color: "#fffefa"
 
             ColumnLayout {
                 anchors.fill: parent
@@ -175,17 +202,17 @@ Page {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Label { text: "图书列表"; font.pixelSize: 20; font.bold: true; color: "#303b4c" }
+                    Label { text: "图书列表"; font.pixelSize: 27; font.family: "SimSun"; font.bold: true; color: "#203f36" }
                     Item { Layout.fillWidth: true }
                     Label {
-                        text: "本页 " + visibleBooks.count + " 本"
-                        color: "#909399"
-                        visible: !booksApi.loading && booksApi.error.length === 0
+                        text: "共 " + visibleBooks.count + " 本"
+                        color: "#62736b"
+                        visible: visibleBooks.count > 0 || (!booksApi.loading && booksApi.error.length === 0)
                     }
                 }
                 BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter
-                    running: booksApi.loading
+                    running: booksApi.loading && visibleBooks.count === 0
                     visible: running
                 }
                 Label {
@@ -198,13 +225,13 @@ Page {
                 Button {
                     visible: booksApi.error.length > 0
                     text: "重试"
-                    onClicked: readerBooksPage.searchBooks(activeKeyword, currentPage)
+                    onClicked: loadBatch()
                 }
                 // 使用真实查询结果生成封面卡片；空列表提示由网格内部显示。
                 BookGridView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    visible: !booksApi.loading && booksApi.error.length === 0
+                    visible: visibleBooks.count > 0 || (!booksApi.loading && booksApi.error.length === 0)
                     bookModel: visibleBooks
                     onBookClicked: function(index) {
                         let book = visibleBooks.get(index)
@@ -213,25 +240,6 @@ Page {
                         for (let key in book)
                             detail[key] = book[key]
                         readerBooksPage.bookRequested(detail)
-                    }
-                }
-                // 加载或出错时也撑开内容区，把分页保留在底部。
-                Item {
-                    Layout.fillHeight: true
-                    visible: booksApi.loading || booksApi.error.length > 0
-                }
-                RowLayout {
-                    Layout.alignment: Qt.AlignHCenter
-                    Button {
-                        text: "上一页"
-                        enabled: !booksApi.loading && booksApi.error.length === 0 && currentPage > 1
-                        onClicked: readerBooksPage.searchBooks(activeKeyword, currentPage - 1)
-                    }
-                    Label { text: currentPage + " / " + totalPages }
-                    Button {
-                        text: "下一页"
-                        enabled: !booksApi.loading && booksApi.error.length === 0 && currentPage < totalPages
-                        onClicked: readerBooksPage.searchBooks(activeKeyword, currentPage + 1)
                     }
                 }
             }
@@ -263,22 +271,40 @@ Page {
         interval: 1
         onTriggered: categoryApi.search("", pageNumber, 100)
     }
-    property int currentPage: 1
-    property int totalPages: 0
+    property int nextPage: 1
     property string activeKeyword: ""
     ListModel { id: visibleBooks }
     BookService {
         id: booksApi
         onBooksReceived: function(books, meta) {
-            visibleBooks.clear()
-            for (let book of books) visibleBooks.append(book)
-            readerBooksPage.currentPage = meta.page
-            readerBooksPage.totalPages = meta.total_pages
+            // 旧书允许缺少出版信息。ListModel 的同一列需要保持相同类型。
+            for (let book of books) {
+                visibleBooks.append(Object.assign({}, book, {
+                    publisher: book.publisher || "",
+                    published_on: book.published_on || "",
+                    category: book.category || "",
+                    description: book.description || ""
+                }))
+            }
+            if (meta.page < meta.total_pages) {
+                readerBooksPage.nextPage = meta.page + 1
+                nextBatch.start()
+            }
         }
     }
-    function searchBooks(keyword, page = 1) {
+    Timer {
+        id: nextBatch
+        interval: 0
+        onTriggered: readerBooksPage.loadBatch()
+    }
+    function loadBatch() {
+        booksApi.search(activeKeyword, nextPage, 100, activeCategory)
+    }
+    function searchBooks(keyword) {
+        nextBatch.stop()
         activeKeyword = keyword
+        nextPage = 1
         visibleBooks.clear()
-        booksApi.search(keyword, page, 20, activeCategory)
+        loadBatch()
     }
 }

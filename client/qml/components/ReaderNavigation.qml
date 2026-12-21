@@ -2,13 +2,14 @@ import QtQuick          // Rectangle、Item、Text 等基础界面类型
 import QtQuick.Controls // Button、Menu、MenuItem 等交互控件
 import QtQuick.Layouts  // RowLayout 和 Layout 布局属性
 
-// 只负责显示和发出信号；页面切换由 ReaderHome 处理。
+// 显示两端的导航菜单，把点击交给当前页面处理。
 Rectangle {
     // id 仅用于当前 QML 组件内部引用，不是外部访问用的属性。
     id: navigation
     // 默认期望高度；外部 RowLayout/ColumnLayout 可据此分配空间。
     implicitHeight: 64
-    color: "white"
+    // 管理端和读者端共用书栖导航。
+    color: "#23483e"
     // 输入：由 ReaderHome 绑定当前页面标识，用来控制文字和下划线。
     property string currentPage: "home"
     // 输入：账户按钮显示的名字，目前使用默认值，后续可绑定登录用户。
@@ -25,6 +26,7 @@ Rectangle {
 
     // 是否显示账户操作菜单
     property bool showAccountMenu: true
+    property bool logoutOnly: false
     signal pageRequested(string pageName)
     // 输出：profile / password / logout，由外层决定如何处理。
     signal accountRequested(string action)
@@ -39,7 +41,38 @@ Rectangle {
 
         // 品牌也作为按钮，点击时请求回到首页。
         Button {
+            id: brandButton
+            // 保留原按钮的隐式宽度和点击区域，显示书栖图标和文字。
             text: "▥  LibraCore"
+            Accessible.name: "书栖"
+            Binding {
+                target: brandButton.contentItem
+                property: "opacity"
+                value: 0
+            }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                x: brandButton.leftPadding
+                spacing: 8
+                Image {
+                    width: 30
+                    height: 32
+                    source: "data:image/svg+xml," + encodeURIComponent(
+                        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none" stroke="#fff9e9" stroke-width="1.8" stroke-linejoin="round">' +
+                        '<path d="M18 33Q11 27 2 27V11Q10 11 18 17Q26 11 34 11V27Q25 27 18 33ZM18 17V33"/>' +
+                        '<path d="M6 16Q11 16 15 20M30 16Q25 16 21 20" stroke="#aacbb4"/>' +
+                        '<path d="M18 13Q17 3 29 2Q28 12 18 13M15 12Q7 11 7 5Q15 5 15 12" fill="#e3c58d" stroke="none"/></svg>')
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "书栖"
+                    color: "#fff9e9"
+                    font.family: "SimSun"
+                    font.pixelSize: 25
+                    font.letterSpacing: 3
+                    font.bold: true
+                }
+            }
             font.pixelSize: 20
             font.bold: true
             flat: true
@@ -53,38 +86,12 @@ Rectangle {
             // 遍历 model，每条数据创建一个 delegate 按钮。
             Repeater {
                 model: navigation.navigationItems
-                delegate: Button {
-                    id: navButton
-                    // 接收 Repeater 当前这条数据，如 { key: "books", label: "图书大厅" }。
+                delegate: NavigationButton {
                     required property var modelData
-                    // 由父 RowLayout 管理尺寸，避免同时用 anchors 定位这个按钮。
                     Layout.fillHeight: true
-                    // 期望宽度为 100，不代表任何窗口尺寸下都强制固定为 100。
                     Layout.preferredWidth: 100
                     text: modelData.label
-                    font.pixelSize: 14
-                    // 替换按钮默认内容，用自己的 Text 实现居中和选中颜色。
-                    contentItem: Text {
-                        text: navButton.text
-                        font: navButton.font
-                        // 三元表达式：当前按钮被选中时为蓝色，否则为灰色。
-                        // 属性绑定会随 currentPage 自动更新，不需要手动刷新。
-                        color: navigation.currentPage === navButton.modelData.key ? "#409eff" : "#606266"
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
-                    // 替换按钮默认背景：悬停变浅灰，选中时显示底部蓝线。
-                    background: Rectangle {
-                        color: navButton.hovered ? "#f5f7fa" : "transparent"
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            width: parent.width
-                            height: 2
-                            color: "#409eff"
-                            visible: navigation.currentPage === navButton.modelData.key
-                        }
-                    }
-                    // 发出信号；外层通过 onPageRequested 接收页面标识。
+                    selected: navigation.currentPage === modelData.key
                     onClicked: navigation.pageRequested(modelData.key)
                 }
             }
@@ -93,11 +100,27 @@ Rectangle {
         Item { Layout.fillWidth: true }
         Button {
             id: accountButton
+            Binding {
+                target: accountButton.contentItem
+                property: "color"
+                value: "#eaf0e5"
+            }
             visible: navigation.showAccountMenu
             text: navigation.displayName + "  ▾"
             flat: true
             // popup() 打开菜单；y 属性把菜单放在账户按钮下方。
-            onClicked: accountMenu.popup()
+            onClicked: {
+                if (navigation.logoutOnly) logoutMenu.popup()
+                else accountMenu.popup()
+            }
+            Menu {
+                id: logoutMenu
+                y: accountButton.height
+                MenuItem {
+                    text: "退出登录"
+                    onTriggered: navigation.accountRequested("logout")
+                }
+            }
             Menu {
                 id: accountMenu
                 y: accountButton.height
@@ -121,10 +144,10 @@ Rectangle {
         Label {
             visible: !navigation.showAccountMenu
             text: navigation.displayName
-            color: "#606266"
+            color: "#eaf0e5"
             font.pixelSize: 14
         }
     }
     // 顶栏底部的一像素分割线。
-    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#ebeef5" }
+    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#1e4037" }
 }

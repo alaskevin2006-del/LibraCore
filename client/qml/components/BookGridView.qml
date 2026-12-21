@@ -8,7 +8,7 @@ Item {
     id: root
 
     // 与原来的 BookListView 保持相同接口，方便后续替换。
-    // 两个页面都传入 bookTitle 和 cover_url，缺图时地址为空字符串。
+    // 大厅和收藏页提供书名与封面地址，旧书缺图时地址为空。
     property var bookModel: null
     signal bookClicked(int index)
     //GridView自带滚动功能
@@ -46,6 +46,7 @@ Item {
                 // 格子四周各留 10，卡片之间就有 20 的间隔。
                 anchors.margins: 10
                 bookTitle: bookItem.bookTitle
+                coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][Math.max(0, bookItem.index) % 4]
 
                 coverSource: /^https:\/\//i.test(bookItem.cover_url) ? bookItem.cover_url : ""
 
@@ -63,7 +64,7 @@ Item {
     Label {
         anchors.centerIn: parent
         text: "没有找到符合条件的图书"
-        color: "#909399"
+        color: "#62736b"
         visible: grid.count === 0
     }
 }

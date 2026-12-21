@@ -13,6 +13,19 @@ Page {
     property string keyword: ""
     property string statusFilter: "全部"
     readonly property int activeCount: loans.filter(loan => loan.status === "active").length
+    property double nowTime: Date.now()
+    function isOverdue(loan) {
+        return loan.status === "active" && typeof loan.due_at === "string"
+            && new Date(loan.due_at).getTime() < root.nowTime
+    }
+    readonly property int overdueCount: loans.filter(loan => root.isOverdue(loan)).length
+    Timer {
+        interval: 60000
+        running: root.visible
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: root.nowTime = Date.now()
+    }
     readonly property var filteredLoans: loans.filter(function(loan) {
         let matchesStatus = statusFilter === "全部"
             || (statusFilter === "借阅中" && loan.status === "active")
@@ -25,31 +38,46 @@ Page {
         return isNaN(date.getTime()) ? String(value) : Qt.formatDateTime(date, "yyyy-MM-dd HH:mm")
     }
     signal bookRequested(var book)
-    background: Rectangle { color: "#f7f7f9" }
+    background: Rectangle { color: "#f6f8f3" }
 
     ColumnLayout {
         anchors.fill: parent
         spacing: 16
         Label { text: root.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
         Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; visible: !root.previewMode; enabled: !root.loading; onClicked: root.refreshRequested() }
-        Label { text: "读者服务 / 我的借阅"; font.pixelSize: 12; color: "#909399" }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 130
             radius: 12
-            color: "white"
+            color: "#e2ede1"
             ColumnLayout {
                 anchors.centerIn: parent
                 spacing: 12
-                Label { Layout.alignment: Qt.AlignHCenter; text: "我的借阅"; font.pixelSize: 23; font.bold: true; color: "#303133" }
-                Label { text: "记录每一次与好书的相遇。"; font.pixelSize: 12; color: "#909399" }
+                Label { Layout.alignment: Qt.AlignHCenter; text: "我的借阅"; font.pixelSize: 27; font.family: "SimSun"; font.bold: true; color: "#203f36" }
+                Label { text: "记录每一次与好书的相遇。"; font.pixelSize: 12; color: "#62736b" }
             }
         }
         Label {
             visible: root.previewMode
             text: "开发预览：以下为演示记录，不代表真实借阅。"
-            color: "#909399"
+            color: "#62736b"
             font.pixelSize: 12
+        }
+        Rectangle {
+            visible: root.overdueCount > 0
+            Layout.fillWidth: true
+            implicitHeight: 40
+            radius: 8
+            color: "#fce6e5"
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: parent.left
+                anchors.leftMargin: 16
+                text: "您有 " + root.overdueCount + " 本图书已逾期，请尽快归还。"
+                color: "#ac3434"
+                font.pixelSize: 14
+                font.bold: true
+            }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -57,18 +85,20 @@ Page {
             Repeater {
                 model: [ { title: "总借阅数", count: root.loans.length },
                          { title: "借阅中", count: root.activeCount },
+                         { title: "已逾期", count: root.overdueCount },
                          { title: "已归还", count: root.loans.filter(loan => loan.status === "returned").length } ]
                 delegate: Rectangle {
                     required property var modelData
+                    required property int index
                     Layout.fillWidth: true
                     implicitHeight: 100
                     radius: 12
-                    color: "white"
+                    color: ["#e2ede1", "#e1edee", "#fce6e5", "#f6ead3"][index]
                     ColumnLayout {
                         anchors.fill: parent
                         anchors.margins: 20
-                        Label { text: modelData.title; font.pixelSize: 12; color: "#606266" }
-                        Label { text: modelData.count; font.pixelSize: 27; color: "#409eff" }
+                        Label { text: modelData.title; font.pixelSize: 15; color: "#536b60" }
+                        Label { text: modelData.count; font.family: "Georgia"; font.bold: true; font.pixelSize: 30; color: ["#305e4d", "#426e77", "#ac3434", "#987243"][index] }
                     }
                 }
             }
@@ -77,7 +107,7 @@ Page {
             Layout.fillWidth: true
             Layout.fillHeight: true
             radius: 12
-            color: "white"
+            color: "#fffefa"
             ColumnLayout {
                 anchors.fill: parent
                 anchors.margins: 20
@@ -91,23 +121,23 @@ Page {
                         placeholderText: "输入书名，寻找下一本好书"
                         font.pixelSize: 12
                         leftPadding: 12
-                        background: Rectangle { radius: 6; color: "white"; border.color: searchInput.activeFocus ? "#409eff" : "#dce3de" }
+                        background: Rectangle { radius: 6; color: "#fffefa"; border.color: searchInput.activeFocus ? "#305e4d" : "#dce6da" }
                         onAccepted: root.keyword = text
                     }
                     Button {
                         id: searchButton
                         text: "搜索"
                         Layout.preferredHeight: 34
-                        contentItem: Text { text: searchButton.text; color: "white"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        background: Rectangle { radius: 6; color: searchButton.down ? "#337ecc" : searchButton.hovered ? "#66b1ff" : "#409eff" }
+                        contentItem: Text { text: searchButton.text; color: "#fffefa"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle { radius: 6; color: searchButton.down ? "#214637" : searchButton.hovered ? "#467961" : "#305e4d" }
                         onClicked: root.keyword = searchInput.text
                     }
                     Button {
                         id: resetButton
                         text: "重置"
                         Layout.preferredHeight: 34
-                        contentItem: Text { text: resetButton.text; color: "#606266"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                        background: Rectangle { radius: 6; color: resetButton.hovered ? "#ecf5ff" : "white"; border.color: "#ebeef5" }
+                        contentItem: Text { text: resetButton.text; color: "#536b60"; font.pixelSize: 12; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        background: Rectangle { radius: 6; color: resetButton.hovered ? "#e2ede1" : "#fffefa"; border.color: "#dce6da" }
                         onClicked: { searchInput.clear(); root.keyword = "" }
                     }
                 }
@@ -119,8 +149,8 @@ Page {
                             id: filterButton
                             required property string modelData
                             text: modelData
-                            contentItem: Text { text: filterButton.text; font.pixelSize: 12; color: root.statusFilter === filterButton.modelData ? "white" : "#606266"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
-                            background: Rectangle { radius: 6; color: root.statusFilter === filterButton.modelData ? "#409eff" : "white"; border.color: root.statusFilter === filterButton.modelData ? "#409eff" : "#ebeef5" }
+                            contentItem: Text { text: filterButton.text; font.pixelSize: 12; color: root.statusFilter === filterButton.modelData ? "#fffefa" : "#536b60"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                            background: Rectangle { radius: 6; color: root.statusFilter === filterButton.modelData ? "#305e4d" : "#fffefa"; border.color: root.statusFilter === filterButton.modelData ? "#305e4d" : "#dce6da" }
                             onClicked: root.statusFilter = modelData
                         }
                     }
@@ -129,7 +159,7 @@ Page {
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: 44
-                    color: "#fafafa"
+                    color: "#e2ede1"
                     Row {
                         anchors.fill: parent
                         Repeater {
@@ -143,7 +173,7 @@ Page {
                                 verticalAlignment: Text.AlignVCenter
                                 text: modelData
                                 font.pixelSize: 12
-                                color: "#7a8a7e"
+                                color: "#62736b"
                             }
                         }
                     }
@@ -158,12 +188,14 @@ Page {
                     delegate: Item {
                         id: loanRow
                         required property var modelData
+                        readonly property bool overdue: root.isOverdue(modelData)
+                        readonly property string statusText: overdue ? "已逾期" : modelData.status === "active" ? "借阅中" : "已归还"
                         width: records.width
                         height: 54
                         Row {
                             anchors.fill: parent
                             Repeater {
-                                model: [loanRow.modelData.book_title || "暂无书名", root.displayDate(loanRow.modelData.borrowed_at), root.displayDate(loanRow.modelData.due_at), root.displayDate(loanRow.modelData.returned_at), loanRow.modelData.status === "active" ? "借阅中" : "已归还"]
+                                model: [loanRow.modelData.book_title || "暂无书名", root.displayDate(loanRow.modelData.borrowed_at), root.displayDate(loanRow.modelData.due_at), root.displayDate(loanRow.modelData.returned_at), loanRow.statusText]
                                 delegate: Label {
                                     required property var modelData
                                     required property int index
@@ -176,7 +208,7 @@ Page {
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     font.pixelSize: 12
-                                    color: "#606266"
+                                    color: loanRow.overdue && (index === 2 || index === 4) ? "#ac3434" : "#536b60"
                                 }
                             }
                             Button {
@@ -185,19 +217,19 @@ Page {
                                 text: "查看详情"
                                 enabled: !!loanRow.modelData.book
                                 flat: true
-                                contentItem: Text { text: "查看详情"; color: "#409eff"; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
+                                contentItem: Text { text: "查看详情"; color: "#305e4d"; font.pixelSize: 12; verticalAlignment: Text.AlignVCenter; horizontalAlignment: Text.AlignHCenter }
                                 onClicked: root.bookRequested(loanRow.modelData.book)
                             }
                         }
-                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#ebeef5" }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#dce6da" }
                     }
-                    Label { anchors.centerIn: parent; visible: records.count === 0; text: "暂无相关借阅记录"; color: "#909399"; font.pixelSize: 12 }
+                    Label { anchors.centerIn: parent; visible: records.count === 0; text: "暂无相关借阅记录"; color: "#62736b"; font.pixelSize: 12 }
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 }
                 Label {
                     Layout.fillWidth: true
                     font.pixelSize: 12
-                    color: "#909399"
+                    color: "#62736b"
                     wrapMode: Text.Wrap
                 }
             }

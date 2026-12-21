@@ -1,54 +1,57 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 管理员通用弹窗外观：业务内容、按钮及提交逻辑由调用页面提供。
+// 统一弹窗外观，页面可以放自己的表单和按钮。
 Dialog {
     id: control
     modal: true
     padding: 20
     spacing: 12
     font.pixelSize: 14
-    palette.windowText: "#303133"
-    palette.text: "#303133"
-    palette.base: "white"
-    palette.highlight: "#2596ca"
-    palette.highlightedText: "white"
+    palette.window: "#f6f8f3"
+    palette.button: "#eef3eb"
+    palette.buttonText: "#305e4d"
+    palette.windowText: "#203f36"
+    palette.text: "#203f36"
+    palette.base: "#fffefa"
+    palette.highlight: "#305e4d"
+    palette.highlightedText: "#fffefa"
 
     background: Rectangle {
         implicitWidth: 320
         implicitHeight: 160
         radius: 12
-        color: "white"
-        border.color: "#ebeef5"
+        color: "#fffefa"
+        border.color: "#dce6da"
     }
     header: Label {
         text: control.title
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
-        color: "#303133"
+        color: "#203f36"
+        font.family: "SimSun"
         font.pixelSize: 21
         font.bold: true
         padding: 20
         bottomPadding: 8
         background: Rectangle { color: "transparent" }
     }
-    // 使用默认确认/取消的页面仍沿用 Dialog 原有信号。
     footer: DialogButtonBox {
         visible: count > 0
         alignment: Qt.AlignRight
         padding: 12
         background: Rectangle { color: "transparent" }
         delegate: AdminButton {
-            primaryAction: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
+            main_button: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
         }
     }
     onOpened: {
-        let okButton = standardButton(Dialog.Ok)
-        let cancelButton = standardButton(Dialog.Cancel)
-        let closeButton = standardButton(Dialog.Close)
-        if (okButton) okButton.text = "确定"
-        if (cancelButton) cancelButton.text = "取消"
-        if (closeButton) closeButton.text = "关闭"
+        const confirm_button = standardButton(Dialog.Ok)
+        if (confirm_button) confirm_button.text = "确定"
+        const cancel_button = standardButton(Dialog.Cancel)
+        if (cancel_button) cancel_button.text = "取消"
+        const close_button = standardButton(Dialog.Close)
+        if (close_button) close_button.text = "关闭"
     }
     Overlay.modal: Rectangle { color: "#66000000" }
 }

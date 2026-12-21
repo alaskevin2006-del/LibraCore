@@ -1,65 +1,65 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
-// 图书详情只负责展示及发出操作信号，不重复编写网络请求。
+// 展示书目资料，把编辑、馆藏等点击交回图书管理页。
 Page {
     id: detail
     property var book: ({})
     property string note: ""
     property string feedback: ""
-    property bool feedbackSuccess: false
-    signal feedbackDismissed()
+    property bool show_success: false
+    signal close_tip()
     property bool busy: false
-    property bool hasBookId: false
-    property bool canEdit: false
-    property bool canManage: false
-    property bool canArchive: false
+    property bool has_book_id: false
+    property bool can_edit: false
+    property bool can_change: false
+    property bool can_remove: false
 
-    signal backRequested()
-    signal refreshRequested()
-    signal editRequested()
-    signal copiesRequested()
-    signal archiveRequested()
+    signal go_back()
+    signal ask_reload()
+    signal ask_edit()
+    signal ask_copies()
+    signal ask_remove()
 
-    background: Rectangle { color: "#f5f6f8" }
+    background: Rectangle { color: "#f6f8f3" }
 
-    function resetScroll() { detailScroll.contentY = 0 }
+    function scroll_top() { detail_scroll.contentY = 0 }
 
-    // 缺少字段时提示未提供，不把未知库存当作 0。
-    function valueText(value, fallback) {
+    function field_text(value, fallback) {
         return value === undefined || value === null || String(value).trim() === ""
                 ? fallback : String(value)
     }
-    function countText(value) {
-        return Number.isSafeInteger(value) && value >= 0 ? String(value) : "未知"
+    function count_text(value) {
+        return Number.isSafeInteger(value) && value >= 0 ? String(value) : "暂无"
     }
-    function statusText() {
+    function status_text() {
         if (book.status === "active") return "在架"
         if (book.status === "archived") return "已下架"
-        return "状态未知"
+        return "暂无"
     }
-    function publicationText() {
-        // 旧列表可能只提供年份：仅用于显示，不把年份猜成完整日期。
-        return valueText(book.published_on,
-                         valueText(book.published_year, valueText(book.publish_year, "未提供")))
+    function date_text() {
+        // 接口只给年份时，详情就只显示年份。
+        return field_text(book.published_on,
+                         field_text(book.published_year, field_text(book.publish_year, "暂无")))
     }
 
     Flickable {
-        id: detailScroll
+        id: detail_scroll
         anchors.fill: parent
         clip: true
         contentWidth: width
-        contentHeight: Math.max(height, detailContent.height + 40)
+        contentHeight: Math.max(height, detail_content.height + 40)
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
 
         ColumnLayout {
-            id: detailContent
-            x: (detailScroll.width - width) / 2
+            id: detail_content
+            x: (detail_scroll.width - width) / 2
             y: 16
-            width: Math.max(0, Math.min(1400, detailScroll.width - 40))
+            width: Math.max(0, Math.min(1400, detail_scroll.width - 40))
             height: implicitHeight
             spacing: 20
 
@@ -68,27 +68,26 @@ Page {
                 AdminButton {
                     text: "← 返回图书管理"
                     enabled: !detail.busy
-                    onClicked: detail.backRequested()
+                    onClicked: detail.go_back()
                 }
                 Item { Layout.fillWidth: true }
                 AdminButton {
                     text: "刷新"
 
-                    enabled: detail.hasBookId && !detail.busy
-                    onClicked: detail.refreshRequested()
+                    enabled: detail.has_book_id && !detail.busy
+                    onClicked: detail.ask_reload()
                 }
             }
 
-            // 上方白色面板：封面及书目基本信息。
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: infoLayout.implicitHeight + 48
+                implicitHeight: detail_layout.implicitHeight + 48
                 radius: 12
-                color: "white"
-                border.color: "#ebeef5"
+                color: "#fffefa"
+                border.color: "#dce6da"
 
                 RowLayout {
-                    id: infoLayout
+                    id: detail_layout
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
@@ -97,17 +96,17 @@ Page {
 
                     Rectangle {
                         Layout.alignment: Qt.AlignTop
-                        Layout.preferredWidth: Math.min(240, Math.max(120, infoLayout.width * 0.27))
+                        Layout.preferredWidth: Math.min(240, Math.max(120, detail_layout.width * 0.27))
                         Layout.preferredHeight: Layout.preferredWidth * 1.4
                         radius: 10
-                        color: "#eef0f3"
+                        color: "#eef3eb"
                         clip: true
 
                         Image {
-                            id: coverImage
+                            id: book_cover
                             anchors.fill: parent
                             anchors.margins: 4
-                            // 旧契约没有封面字段。仅使用实际返回的 HTTPS 地址。
+                            // 接口给出 HTTPS 封面地址时才载入图片。
                             source: typeof detail.book.cover_url === "string"
                                     && /^https:\/\//i.test(detail.book.cover_url)
                                     ? detail.book.cover_url : ""
@@ -118,8 +117,8 @@ Page {
                         Label {
                             anchors.centerIn: parent
                             text: "暂无封面"
-                            color: "#a0a8b4"
-                            visible: coverImage.status !== Image.Ready
+                            color: "#62736b"
+                            visible: book_cover.status !== Image.Ready
                         }
                     }
 
@@ -130,21 +129,21 @@ Page {
 
                         Label {
                             Layout.fillWidth: true
-                            text: detail.valueText(detail.book.title, "未提供书名")
+                            text: detail.field_text(detail.book.title, "暂无")
                             textFormat: Text.PlainText
                             wrapMode: Text.Wrap
-                            color: "#303133"
+                            color: "#203f36"
                             font.pixelSize: 30
                             font.bold: true
                         }
 
                         Repeater {
                             model: [
-                                "作者：" + detail.valueText(detail.book.author, "未提供"),
-                                "出版社：" + detail.valueText(detail.book.publisher, "未提供"),
-                                "ISBN：" + detail.valueText(detail.book.isbn, "未提供"),
-                                "分类：" + detail.valueText(detail.book.category, "未提供"),
-                                "出版信息：" + detail.publicationText()
+                                "作者：" + detail.field_text(detail.book.author, "暂无"),
+                                "出版社：" + detail.field_text(detail.book.publisher, "暂无"),
+                                "ISBN：" + detail.field_text(detail.book.isbn, "暂无"),
+                                "分类：" + detail.field_text(detail.book.category, "暂无"),
+                                "出版信息：" + detail.date_text()
                             ]
                             delegate: Label {
                                 required property string modelData
@@ -152,21 +151,21 @@ Page {
                                 text: modelData
                                 textFormat: Text.PlainText
                                 wrapMode: Text.Wrap
-                                color: "#303133"
+                                color: "#203f36"
                                 font.pixelSize: 15
                             }
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: "馆藏总量：" + detail.countText(detail.book.total_copies)
-                                  + "    可借数量：" + detail.countText(detail.book.available_copies)
-                            color: "#2596ca"
+                            text: "馆藏总量：" + detail.count_text(detail.book.total_copies)
+                                  + "    可借数量：" + detail.count_text(detail.book.available_copies)
+                            color: "#305e4d"
                             font.pixelSize: 15
                             wrapMode: Text.Wrap
                         }
                         Label {
-                            text: "书目状态：" + detail.statusText()
-                            color: "#606266"
+                            text: "书目状态：" + detail.status_text()
+                            color: "#536b60"
                             font.pixelSize: 14
                         }
                         Flow {
@@ -175,52 +174,45 @@ Page {
                             spacing: 8
                             AdminButton {
                                 text: "编辑书目"
-                                primaryAction: true
-                                enabled: detail.canEdit && !detail.busy
-                                onClicked: detail.editRequested()
+                                main_button: true
+                                enabled: detail.can_edit && !detail.busy
+                                onClicked: detail.ask_edit()
                             }
                             AdminButton {
                                 text: "管理馆藏"
-                                primaryAction: true
-                                enabled: detail.canManage && !detail.busy
-                                onClicked: detail.copiesRequested()
+                                main_button: true
+                                enabled: detail.can_change && !detail.busy
+                                onClicked: detail.ask_copies()
                             }
                             AdminButton {
                                 text: "下架书目"
-                                dangerAction: true
-                                enabled: detail.canArchive && !detail.busy
-                                onClicked: detail.archiveRequested()
+                                red_button: true
+                                enabled: detail.can_remove && !detail.busy
+                                onClicked: detail.ask_remove()
                             }
                         }
                         Label {
                             Layout.fillWidth: true
-                            visible: detail.canManage && !detail.canArchive && !detail.busy
-                            text: "该书仍有未归还馆藏，请在全部归还后再下架。"
-                            color: "#c45656"; wrapMode: Text.Wrap
-                        }
-                        Label {
-                            Layout.fillWidth: true
-                            visible: !detail.busy && (!detail.canEdit || !detail.canManage)
-                            text: !detail.hasBookId ? "缺少有效书目 ID，管理操作暂不可用。"
+                            visible: !detail.busy && (!detail.can_edit || !detail.can_change)
+                            text: !detail.has_book_id ? "缺少有效书目 ID，管理操作暂不可用。"
                                   : detail.book.status === "archived" ? "该书已下架。"
-                                  : (!detail.canEdit ? "编辑需取得完整详情。" : "")
-                                    + (!detail.canManage ? " 馆藏管理及下架需确认在架状态。" : "")
-                            color: "#909399"
+                                  : (!detail.can_edit ? "编辑需取得完整详情。" : "")
+                                    + (!detail.can_change ? " 馆藏管理及下架需确认在架状态。" : "")
+                            color: "#62736b"
                             wrapMode: Text.Wrap
                         }
                     }
                 }
             }
 
-            // 下方简介面板随正文高度增长，长简介可以滚动阅读。
             Rectangle {
                 Layout.fillWidth: true
-                implicitHeight: introLayout.implicitHeight + 48
+                implicitHeight: intro_layout.implicitHeight + 48
                 radius: 12
-                color: "white"
-                border.color: "#ebeef5"
+                color: "#fffefa"
+                border.color: "#dce6da"
                 ColumnLayout {
-                    id: introLayout
+                    id: intro_layout
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.top: parent.top
@@ -228,16 +220,16 @@ Page {
                     spacing: 16
                     Label {
                         text: "图书简介"
-                        color: "#303133"
+                        color: "#203f36"
                         font.pixelSize: 22
                         font.bold: true
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: detail.valueText(detail.book.description, "暂无简介")
+                        text: detail.field_text(detail.book.description, "暂无")
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: "#606266"
+                        color: "#536b60"
                         font.pixelSize: 15
                         lineHeight: 1.5
                     }
@@ -247,12 +239,12 @@ Page {
                         text: detail.note
                         textFormat: Text.PlainText
                         wrapMode: Text.Wrap
-                        color: "#909399"
+                        color: "#62736b"
                     }
-                    AdminNotice {
+                    Tips {
                         Layout.fillWidth: true
-                        message: detail.feedback; success: detail.feedbackSuccess
-                        onDismissed: detail.feedbackDismissed()
+                        message: detail.feedback; success: detail.show_success
+                        onDismissed: detail.close_tip()
                     }
                 }
             }

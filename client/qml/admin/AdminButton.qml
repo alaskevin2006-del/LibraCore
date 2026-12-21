@@ -1,11 +1,10 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 管理端通用按钮：普通与主要操作两种样式
 Button {
     id: control
-    property bool primaryAction: false
-    property bool dangerAction: false
+    property bool main_button: false
+    property bool red_button: false
     font.pixelSize: 14
     padding: 10
     leftPadding: 16
@@ -15,17 +14,37 @@ Button {
     contentItem: Text {
         text: control.text
         font: control.font
-        color: !control.enabled ? "#a8abb2" : control.dangerAction ? "#c45656" : control.primaryAction ? "white" : "#303133"
+        color: {
+            if (!control.enabled) return "#899b90"
+            if (control.red_button) return "#c45656"
+            if (control.main_button) return "#fffefa"
+            return "#536b60"
+        }
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }
     background: Rectangle {
-        radius: 6
-        color: !control.enabled ? "#f5f7fa" : control.dangerAction
-               ? (control.down ? "#f8d7d7" : control.hovered ? "#fef0f0" : "white")
-               : control.primaryAction
-               ? (control.down ? "#187eae" : control.hovered ? "#45abd7" : "#2596ca")
-               : (control.down ? "#d9ecff" : control.hovered ? "#ecf5ff" : "white")
-        border.color: !control.enabled ? "#ebeef5" : control.dangerAction ? "#e6b8b8" : control.primaryAction || control.activeFocus ? "#2596ca" : "#dcdfe6"
+        radius: 8
+        color: {
+            if (!control.enabled) return "#eef3eb"
+            if (control.red_button) {
+                if (control.down) return "#f8d7d7"
+                if (control.hovered) return "#fef0f0"
+                return "#fffefa"
+            }
+            if (control.main_button) {
+                if (control.down) return "#214637"
+                if (control.hovered) return "#467961"
+                return "#305e4d"
+            }
+            if (control.down || control.hovered) return "#e2ede1"
+            return "#f6f8f3"
+        }
+        border.color: {
+            if (!control.enabled) return "#dce6da"
+            if (control.red_button) return "#e6b8b8"
+            if (control.main_button || control.activeFocus) return "#305e4d"
+            return "#dce6da"
+        }
     }
 }

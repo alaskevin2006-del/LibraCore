@@ -1,20 +1,19 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 管理端通用单行输入框
 TextField {
     id: field
     font.pixelSize: 14
-    color: enabled ? "#303133" : "#a8abb2"
-    placeholderTextColor: "#909399"
-    selectionColor: "#409eff"
-    selectedTextColor: "white"
+    color: enabled ? "#203f36" : "#899b90"
+    placeholderTextColor: "#62736b"
+    selectionColor: "#305e4d"
+    selectedTextColor: "#fffefa"
     padding: 10
     background: Rectangle {
         implicitWidth: 160
         implicitHeight: 38
-        radius: 6
-        color: field.enabled && !field.readOnly ? "white" : "#f5f7fa"
-        border.color: field.activeFocus ? "#409eff" : "#dcdfe6"
+        radius: 8
+        color: field.enabled && !field.readOnly ? "#f6f8f3" : "#eef3eb"
+        border.color: field.activeFocus ? "#305e4d" : "#dce6da"
     }
 }

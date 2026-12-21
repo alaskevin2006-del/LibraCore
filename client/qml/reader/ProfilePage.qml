@@ -8,7 +8,7 @@ Page {
     property var user: ({})
     property bool previewMode: false
     signal backRequested()
-    background: Rectangle { color: "#f7f7f9" }
+    background: Rectangle { color: "#f6f8f3" }
 
     ColumnLayout {
         anchors.top: parent.top
@@ -20,7 +20,7 @@ Page {
             Layout.fillWidth: true
             implicitHeight: information.implicitHeight + 48
             radius: 12
-            color: "white"
+            color: "#fffefa"
             ColumnLayout {
                 id: information
                 anchors.top: parent.top
@@ -28,7 +28,7 @@ Page {
                 anchors.right: parent.right
                 anchors.margins: 24
                 spacing: 20
-                Label { text: "个人信息"; font.pixelSize: 23; font.bold: true; color: "#303133" }
+                Label { text: "个人信息"; font.pixelSize: 23; font.family: "SimSun"; font.bold: true; color: "#203f36" }
                 Repeater {
                     model: [
                         { title: "账号", value: root.user.username || "暂无" },
@@ -40,8 +40,8 @@ Page {
                         required property var modelData
                         Layout.fillWidth: true
                         spacing: 20
-                        Label { Layout.preferredWidth: 80; text: modelData.title; font.pixelSize: 14; color: "#909399" }
-                        Label { Layout.fillWidth: true; text: String(modelData.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 14; color: "#303b4c" }
+                        Label { Layout.preferredWidth: 80; text: modelData.title; font.pixelSize: 14; color: "#62736b" }
+                        Label { Layout.fillWidth: true; text: String(modelData.value); textFormat: Text.PlainText; wrapMode: Text.Wrap; font.pixelSize: 14; color: "#203f36" }
                     }
                 }
             }
