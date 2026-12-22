@@ -15,6 +15,7 @@ class Repository {
     // 书目与馆藏副本
     Json::Value book(const std::string &id, bool lock = false);
     Json::Value books(const Input &in);
+    Json::Value exportBooks(unsigned limit = 0);
     std::string addBook(const Json::Value &body);
     void patchBook(const std::string &id, const Json::Value &body);
     void archiveBook(const std::string &id);

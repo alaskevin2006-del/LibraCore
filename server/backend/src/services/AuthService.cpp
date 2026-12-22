@@ -4,6 +4,29 @@
 
 namespace libra::backend {
 
+Output AuthService::updateProfile(const Principal &actor, Json::Value changes) {
+    // 自助修改只认登录身份，不能借用管理员接口的 is_active 字段。
+    Validator::fields(changes, {"display_name", "email"});
+    if (changes.isMember("display_name") && changes["display_name"].isString()) {
+        changes["display_name"] = Validator::trim(changes["display_name"].asString());
+    }
+    repo_.user(actor.id, true);
+    repo_.patchReader(actor.id, changes);
+    return {data(Repository::publicUser(repo_.user(actor.id), true))};
+}
+
+Output AuthService::resetReaderPassword(const Input &in) {
+    Validator::fields(in.body, {"new_password"});
+    Validator::textField(in.body, "new_password", 8, 256, true);
+
+    const auto user = repo_.user(in.id, true);
+    require(user["role"] == "reader", 404, "RESOURCE_NOT_FOUND", "Reader not found");
+
+    // 与本人改密复用相同的哈希和会话撤销事务，不改变账号的启停状态。
+    repo_.changePassword(in.id, Security::hashPassword(in.body["new_password"].asString()));
+    return {{}, 204};
+}
+
 Output AuthService::execute(const Input &in, const Principal &actor) {
     const auto &op = in.operation;
     const auto &b = in.body;
@@ -47,11 +70,15 @@ Output AuthService::execute(const Input &in, const Principal &actor) {
     }
 
     if (op == "updateMe") {
-        Validator::fields(b, {"display_name", "email"});
-        Validator::readerFields(b, false);
-        repo_.user(actor.id, true);
-        repo_.patchReader(actor.id, b);
-        return {data(Repository::publicUser(repo_.user(actor.id), true))};
+        return updateProfile(actor, b);
+    }
+
+    if (op == "updateNickname") {
+        Validator::fields(b, {"nickname"});
+        Validator::textField(b, "nickname", 1, 100, true);
+        Json::Value changes;
+        changes["display_name"] = b["nickname"];
+        return updateProfile(actor, changes);
     }
 
     if (op == "changePassword") {
@@ -73,6 +100,10 @@ Output AuthService::execute(const Input &in, const Principal &actor) {
     }
 
     requireAdmin(actor);
+
+    if (op == "resetReaderPassword") {
+        return resetReaderPassword(in);
+    }
 
     if (op == "listReaders") {
         return {repo_.readers(in)};
@@ -104,6 +135,7 @@ Output AuthService::execute(const Input &in, const Principal &actor) {
         return {data(Repository::publicUser(repo_.user(in.id)))};
     }
 
+    require(op == "deleteReader", 404, "RESOURCE_NOT_FOUND", "Unknown reader operation");
     require(repo_.activeLoans(in.id) == 0, 409, "RESOURCE_IN_USE", "Reader has active loans");
     repo_.disableReader(in.id);
     return {{}, 204};

@@ -1272,6 +1272,181 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/v1/me/nickname:
+    patch:
+      operationId: updateNickname
+      summary: 修改本人昵称，返回账号的 display_name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nickname]
+              properties:
+                nickname: {type: string, minLength: 1, maxLength: 100}
+      responses:
+        '200':
+          description: 修改后的本人资料
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '415': {description: Expected application/json}
+        '422': {$ref: '#/components/responses/Validation'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/readers/{reader_id}/password/reset:
+    post:
+      operationId: resetReaderPassword
+      summary: 管理员重置指定读者密码并撤销该读者全部会话
+      x-required-roles: [admin]
+      parameters:
+      - $ref: '#/components/parameters/ReaderId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [new_password]
+              properties:
+                new_password: {type: string, minLength: 8, maxLength: 256, writeOnly: true}
+      responses:
+        '204': {description: 密码已更新，无响应体}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '415': {description: Expected application/json}
+        '422': {$ref: '#/components/responses/Validation'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/books/export/all:
+    get:
+      operationId: exportAllBooks
+      summary: 管理员一次下载全部在架书目 JSON，不分页
+      x-required-roles: [admin]
+      responses:
+        '200':
+          description: books.json
+          headers:
+            Content-Disposition:
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BookArrayResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '422': {$ref: '#/components/responses/Validation'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/v1/ai/chat:
+    post:
+      operationId: aiChat
+      summary: 小栖单轮对话
+      description: 仅将本次问题和在架书目（含可借数）发送给模型，不接收聊天历史。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                message: {type: string, minLength: 1, maxLength: 2000, description: 去除首尾空白后校验}
+      responses:
+        '200':
+          description: 完整的纯文本回复
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [reply]
+                    properties:
+                      reply: {type: string, minLength: 1}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '415': {description: Expected application/json}
+        '422': {$ref: '#/components/responses/Validation'}
+        '429':
+          description: 请求频繁或已有模型请求正在进行
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '503':
+          description: 小栖暂时无法回复
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+              example:
+                type: about:blank
+                title: AI_UNAVAILABLE
+                status: 503
+                code: AI_UNAVAILABLE
+                message: 小栖暂时无法回复，请稍后再试。
+        '504':
+          description: 模型响应超时
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /api/v1/recommendations:
+    post:
+      operationId: recommendBooks
+      summary: 根据用户输入推荐在架书目，按相关度排序
+      description: 将 query、推荐数量和在架书目的 ID、标题、作者、分类、简介发送至配置的模型服务。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [query]
+              properties:
+                query: {type: string, minLength: 1, maxLength: 500}
+                limit: {type: integer, minimum: 1, maximum: 10, default: 5}
+      responses:
+        '200':
+          description: 按模型顺序返回库内书目，无匹配时 data 为空数组
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BookArrayResponse'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '415': {description: Expected application/json}
+        '422': {$ref: '#/components/responses/Validation'}
+        '500': {$ref: '#/components/responses/Internal'}
+        '429':
+          description: 模型服务限流
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '502':
+          description: 模型请求失败或返回无效结果
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 未配置、繁忙、目录超限或服务暂时不可用
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '504':
+          description: 模型响应超时
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /api/v1/me/password:
     post:
       operationId: changePassword
@@ -1830,6 +2005,9 @@ components:
           minimum: 400
           maximum: 599
           example: 409
+        message:
+          type: string
+          description: 小栖接口供客户端显示的错误信息
         detail:
           type: string
           description: 对用户安全的错误详情
@@ -2372,6 +2550,14 @@ components:
           $ref: '#/components/schemas/Book'
       required:
       - data
+    BookArrayResponse:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/Book'}
     BookListResponse:
       type: object
       additionalProperties: false

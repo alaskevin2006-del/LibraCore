@@ -1,6 +1,7 @@
 #include "services/ApiService.h"
 
 #include "Security.h"
+#include "services/RecommendationService.h"
 
 #include <set>
 
@@ -42,12 +43,17 @@ Output ApiService::execute(const Input &in) {
 
     static const std::set<std::string> authOps = {
         "login",     "me",           "logout",       "listReaders", "createReader",
-        "getReader", "updateReader", "deleteReader", "updateMe",    "changePassword"};
+        "getReader", "updateReader", "deleteReader", "updateMe",    "changePassword",
+        "updateNickname", "resetReaderPassword"};
     static const std::set<std::string> loanOps = {"listLoans", "myLoans", "createLoan", "getLoan",
                                                   "returnLoan"};
     static const std::set<std::string> readerOps = {
         "listFavorites",   "addFavorite",        "removeFavorite",     "listAnnouncements",
         "getAnnouncement", "createAnnouncement", "updateAnnouncement", "deleteAnnouncement"};
+
+    if (in.operation == "recommendBooks" || in.operation == "aiChat") {
+        return RecommendationService::prepare(repo_, in);
+    }
 
     if (authOps.count(in.operation)) {
         return auth_.execute(in, actor);

@@ -21,6 +21,7 @@ add_library(libra_backend
     src/services/CatalogService.cpp
     src/services/LoanService.cpp
     src/services/ReaderService.cpp
+    src/services/RecommendationService.cpp
     src/HttpApiServer.cpp
 )
 target_include_directories(libra_backend PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)

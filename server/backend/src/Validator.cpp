@@ -3,6 +3,7 @@
 #include "CoverStorage.h"
 
 #include <charconv>
+#include <cctype>
 #include <limits>
 #include <regex>
 
@@ -46,6 +47,25 @@ size_t Validator::textLength(const std::string &value) {
     }
 
     return count;
+}
+
+// 对话和昵称允许中英文输入法产生的空白，密码不做裁剪。
+std::string Validator::trim(const std::string &value) {
+    size_t first = 0, end = value.size();
+    while (first < end) {
+        if (value.compare(first, 3, "　") == 0) {
+            first += 3;
+        } else if (std::isspace(static_cast<unsigned char>(value[first]))) {
+            ++first;
+        } else if (end - first >= 3 && value.compare(end - 3, 3, "　") == 0) {
+            end -= 3;
+        } else if (std::isspace(static_cast<unsigned char>(value[end - 1]))) {
+            --end;
+        } else {
+            break;
+        }
+    }
+    return value.substr(first, end - first);
 }
 
 void Validator::identifier(const std::string &value) {

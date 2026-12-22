@@ -26,14 +26,43 @@ server/backend/
 │       ├── AuthService.h   #     登录/会话/个人资料/读者账号
 │       ├── CatalogService.h#     书目/副本/统计/导入导出
 │       ├── LoanService.h   #     借阅与归还
-│       └── ReaderService.h #     收藏与公告
+│       ├── ReaderService.h #     收藏与公告
+│       └── RecommendationService.h # 书目快照和 AI 推荐
 └── src/                    # 全部实现文件（与 include 同名对应）
     ├── main.cpp            # libracore-server 主入口（唯一服务进程入口）
     ├── admin_main.cpp      # libracore-admin 一次性管理员工具入口（非服务进程）
     └── services/           # 业务服务实现
 ```
 
-依赖方向：入口 → HttpApiServer → ApiService（门面）→ 四个领域服务 → Repository → 数据库。工具类（Validator/Security/ServerConfig/CoverStorage/AuditLog）无状态，被各层共享调用，不反向依赖业务层。
+依赖方向：入口 → HttpApiServer → ApiService（门面）→ 领域服务 → Repository → 数据库。工具类（Validator/Security/ServerConfig/CoverStorage/AuditLog）无状态，被各层共享调用，不反向依赖业务层。
+
+## 账号与 AI 推荐
+
+以下接口都使用 Bearer 令牌。沿用现有表结构，无须迁移。字段及错误响应见 [OpenAPI](../../api/backend-v1.yaml)。
+
+| 接口 | 调用者与请求示例 | 成功结果 |
+|---|---|---|
+| `PATCH /api/v1/me` | 本人，`{"display_name":"小栖读者"}` | 200，返回 `data.display_name`，昵称去掉首尾空白后 1–100 字 |
+| `POST /api/v1/me/password` | 本人，`current_password` 和 `new_password` | 204，撤销所有会话，须重新登录 |
+| `POST /api/v1/ai/chat` | 登录用户，`{"message":"想读中国现代文学，从哪本书开始？"}` | 200，`data.reply` 是完整纯文本。只发送本次问题，去除首尾空白后 1–2000 字 |
+| `PATCH /api/v1/me/nickname` | 本人，`{"nickname":"山海"}` | 200，返回账号资料，昵称为 `data.display_name`。不更改登录名 |
+| `POST /api/v1/readers/{reader_id}/password/reset` | 管理员，`{"new_password":"<新的密码>"}`，8–256 字符 | 204，撤销目标读者全部会话，保留启停状态。管理员账号不可作为重置目标 |
+| `GET /api/v1/books/export/all` | 管理员，无请求体 | 200，下载 `books.json`，data 是全部在架书目。原 `/books/export` 保持分页 |
+| `POST /api/v1/recommendations` | 登录用户，`{"query":"适合初学者的数据库教材","limit":3}` | 200，data 为推荐顺序的书目数组。无匹配则为空。query 最长 500 字符，limit 为 1–10，默认 5 |
+
+[推荐服务](src/services/RecommendationService.cpp) 使用兼容 Chat Completions 的接口。在后端运行环境设置以下变量并重启进程。密钥仅由服务端持有，不写入源码。未配置时，普通业务与书目导出仍可用。
+
+| 环境变量 | 用途 |
+|---|---|
+| `LIBRA_AI_ENDPOINT` | 完整 HTTPS 请求地址，含路径，例如 `https://api.deepseek.com/chat/completions`。本地模拟允许 `http://127.0.0.1:端口/路径` |
+| `LIBRA_AI_MODEL` | 服务商提供的模型名称，如 deepseek-v4-flash |
+| `LIBRA_AI_API_KEY` | 服务商的 Bearer 密钥 |
+
+推荐请求在数据库事务内读取在架书目。事务结束后，将用户输入、推荐数量和每本书的 ID、标题、作者、分类、简介发给模型。不会自动附带用户资料、借阅记录或会话令牌。模型应返回 `{"book_ids":["2","1"]}` 形式的 JSON 文本。服务端忽略重复及未知 ID，只用本次快照生成返回值。实际借阅仍需重新确认库存。
+
+小栖对话复用书目快照，额外提供每本书的可借数量，不接收历史。每个会话每分钟最多 30 次，超频、模型限流或繁忙返回 429，模型不可用或回复为空返回 503（AI_UNAVAILABLE），超时返回 504。DeepSeek 使用非流式、非思考模式。
+
+对话与推荐单次最多 1000 本，用户消息 JSON 上限 256 KiB。以下为结构化推荐的错误约定。超出返回 503 `CATALOG_TOO_LARGE`，不会只推荐第一页。每个进程同时允许一次模型请求，忙时返回 503 `AI_BUSY`。未配置返回 503 `AI_NOT_CONFIGURED`，模型出错或结果无效返回 502，等待超过 10 秒返回 504。导出接口不受推荐限制。
 
 ## 构建与验证
 

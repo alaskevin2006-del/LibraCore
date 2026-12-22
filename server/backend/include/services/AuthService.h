@@ -13,6 +13,9 @@ class AuthService {
     Output execute(const Input &in, const Principal &actor);
 
   private:
+    Output updateProfile(const Principal &actor, Json::Value changes);
+    Output resetReaderPassword(const Input &in);
+
     Repository &repo_;
     const Policy &policy_;
 };

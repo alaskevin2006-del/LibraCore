@@ -12,6 +12,7 @@ class Validator {
   public:
     // 统计 UTF-8 字符串的字符数（不是字节数），非法编码直接拒绝。
     static size_t textLength(const std::string &value);
+    static std::string trim(const std::string &value);
 
     // 校验路径 ID 必须是 BIGINT 范围内的正整数字符串。
     static void identifier(const std::string &value);

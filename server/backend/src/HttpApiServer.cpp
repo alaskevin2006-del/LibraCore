@@ -3,7 +3,9 @@
 #include "AuditLog.h"
 #include "CoverStorage.h"
 #include "WorkerPool.h"
+#include "Security.h"
 #include "services/ApiService.h"
+#include "services/RecommendationService.h"
 
 #include <chrono>
 #include <drogon/MultiPart.h>
@@ -28,6 +30,9 @@ void problem(const Callback &cb, const Problem &error, const std::string &path,
     b["detail"] = error.what();
     b["instance"] = path;
     b["trace_id"] = trace;
+    if (path == "/api/v1/ai/chat") {
+        b["message"] = error.what();
+    }
 
     if (!error.pointer.empty()) {
         b["errors"][0]["pointer"] = error.pointer;
@@ -53,9 +58,9 @@ void problem(const Callback &cb, const Problem &error, const std::string &path,
     cb(r);
 }
 
-// 登录限流：按对端 IP 计数，每分钟最多 30 次；同时约束内存规模。
+// 登录按对端 IP、AI 按会话分别计数，每分钟最多 30 次。
 // 只使用对端地址，不信任可伪造的转发头。
-class LoginLimiter {
+class RateLimiter {
     struct Window {
         std::chrono::steady_clock::time_point start;
         unsigned count = 0;
@@ -188,7 +193,19 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
             return;
         }
 
+        if (in.operation == "aiChat" && in.body.isObject() && in.body["message"].isString()) {
+            in.body["message"] = Validator::trim(in.body["message"].asString());
+        }
         auto result = transact(*db, in, policy, trace);
+        if (in.operation == "aiChat") {
+            static RateLimiter chatLimiter;
+            require(chatLimiter.allow(Security::tokenDigest(in.token)), 429, "RATE_LIMITED",
+                    "Too many AI requests");
+        }
+        if (in.operation == "recommendBooks" || in.operation == "aiChat") {
+            // 等数据库事务结束再访问外部服务，避免长时间占用连接或事务重试重复计费。
+            result = RecommendationService::recommend(in, result.body);
+        }
         auto response = result.status == 204
                             ? drogon::HttpResponse::newHttpResponse()
                             : drogon::HttpResponse::newHttpJsonResponse(result.body);
@@ -196,10 +213,17 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
         response->setStatusCode(static_cast<drogon::HttpStatusCode>(result.status));
         response->addHeader("X-Request-ID", trace);
         response->addHeader("Cache-Control", "no-store");
+        if (in.operation == "exportAllBooks") {
+            response->addHeader("Content-Disposition", "attachment; filename=books.json");
+        }
         AuditLog::write(trace, in.operation + "_OK");
         cb(response);
     } catch (const Problem &e) {
-        problem(cb, e, path, trace);
+        if (in.operation == "aiChat" && (e.status == 502 || e.status == 503)) {
+            problem(cb, Problem(503, "AI_UNAVAILABLE", "小栖暂时无法回复，请稍后再试。"), path, trace);
+        } else {
+            problem(cb, e, path, trace);
+        }
     } catch (const drogon::orm::UniqueViolation &) {
         problem(cb, Problem(409, "DUPLICATE_RESOURCE", "Unique resource already exists"), path,
                 trace);
@@ -235,7 +259,7 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
 
 void HttpApiServer::registerRoutes() {
     auto pool = std::make_shared<WorkerPool>();
-    auto limiter = std::make_shared<LoginLimiter>();
+    auto limiter = std::make_shared<RateLimiter>();
     Policy policy = policy_;
 
     drogon::app().setCustomErrorHandler(
@@ -352,6 +376,11 @@ void HttpApiServer::registerRoutes() {
     route("/api/v1/auth/logout", Post, "logout");
     route("/api/v1/me", Get, "me");
     route("/api/v1/me", Patch, "updateMe");
+    route("/api/v1/me/nickname", Patch, "updateNickname");
+    route("/api/v1/readers/{1}/password/reset", Post, "resetReaderPassword", true);
+    route("/api/v1/ai/chat", Post, "aiChat");
+    route("/api/v1/recommendations", Post, "recommendBooks");
+    route("/api/v1/books/export/all", Get, "exportAllBooks");
     route("/api/v1/me/password", Post, "changePassword");
     route("/api/v1/me/favorites", Get, "listFavorites");
     route("/api/v1/me/favorites", Post, "addFavorite");

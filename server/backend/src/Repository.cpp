@@ -117,6 +117,14 @@ Json::Value Repository::books(const Input &in) {
     return Validator::pageResult(rowsJson(rows), n, p);
 }
 
+Json::Value Repository::exportBooks(unsigned limit) {
+    const auto sql = bookSelect + "WHERE b.status='active' ORDER BY b.id DESC";
+    if (limit) {
+        return rowsJson(db_.execSqlSync(sql + " LIMIT ?", limit));
+    }
+    return rowsJson(db_.execSqlSync(sql));
+}
+
 std::string Repository::addBook(const Json::Value &b) {
     Validator::bookFields(b, true);
     auto id = std::to_string(db_.execSqlSync("INSERT INTO books(title,author) VALUES(?,?)",

@@ -29,6 +29,10 @@ Output CatalogService::execute(const Input &in, const Principal &actor) {
         return {data(repo_.statistics())};
     }
 
+    if (op == "exportAllBooks") {
+        return {data(repo_.exportBooks())};
+    }
+
     if (op == "exportBooks") {
         return {repo_.books(in)};
     }
