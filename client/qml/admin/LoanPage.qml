@@ -213,7 +213,7 @@ Page {
                             }
                             TableText {
                                 column_width: loan_table.reader_width
-                                text: "读者"
+                                text: "读者（账号）"
                                 font.bold: true
                                 horizontalAlignment: Text.AlignLeft
                             }
