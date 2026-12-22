@@ -54,10 +54,23 @@ Page {
     ListModel { id: book_model }
 
     function error_text(result) {
-        if (result.status === 401) return "请重新登录"
-        if (result.status === 403) return "没有权限"
-        if (result.code === "RESOURCE_IN_USE") return "还有副本被借出，不能下架"
-        return result.message || "请求失败" // 意思是如果服务器提供了错误信息，就使用服务器的错误信息；否则使用默认提示
+        if (result.errorKind === "network")
+            return "网络连接失败，请检查网络"
+        if (result.status === 401)
+            return "登录失效，请重新登录"
+        if (result.status === 403)
+            return "没有操作权限"
+        if (result.status === 404)
+            return "图书不存在，请刷新后重试"
+        if (result.code === "RESOURCE_IN_USE")
+            return "还有馆藏未归还，暂时不能下架"
+        if (result.status === 400 || result.status === 422)
+            return "请检查填写的图书信息"
+        if (result.status === 409)
+            return "图书信息存在冲突，请检查后重试"
+        if (result.status >= 500)
+            return "服务器暂时异常，请稍后重试"
+        return "操作失败，请稍后重试"
     }
 
     function got_book_page(books, meta) { // 分页回调
@@ -337,9 +350,9 @@ Page {
         function onRequestFinished(id, result) {
             if (page.image_request !== "" && id === page.image_request)
                 page.got_image(result)
-            else if (!(page.detail_request === "" || id !== page.detail_request))
+            else if (page.detail_request != "" || id === page.detail_request)
                 page.got_detail(result)
-            else if (!(page.write_request === "" || id !== page.write_request))
+            else if (page.write_request != "" || id === page.write_request)
                 page.got_write_result(result)
         }
     }
@@ -561,7 +574,7 @@ Page {
     BookInfo {
         id: detail_page
         anchors.fill: parent
-        visible: !page.show_detail && !page.show_import
+        visible: page.show_detail && !page.show_import
         book: page.now_book
         note: page.detail_message
         feedback: page.feedback
@@ -634,8 +647,7 @@ Page {
         }
     }
 
-    // 下架会保留历史借阅记录。
-    AdminDialog {
+    AdminDialog { // 下架会保留历史借阅记录。
         id: remove_box
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -643,7 +655,7 @@ Page {
         modal: true
         closePolicy: Popup.NoAutoClose
         title: "确认下架图书"
-        contentItem: ColumnLayout {
+        contentItem: ColumnLayout { // 弹窗内容
             Label {
                 Layout.fillWidth: true
                 visible: !page.has_borrowed

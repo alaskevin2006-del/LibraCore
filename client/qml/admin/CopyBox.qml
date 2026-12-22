@@ -110,7 +110,7 @@ AdminDialog {
         Label { Layout.fillWidth: true; text: dialog.loading || dialog.load_error !== "" ? "馆藏数量暂未确认" : "馆藏总量：" + dialog.used_copies.length + " 册     可借：" + dialog.free_copies.length + " 册     已借出：" + (dialog.used_copies.length - dialog.free_copies.length) + " 册"; wrapMode: Text.Wrap }
         RowLayout {
             Item { Layout.fillWidth: true }
-            AdminButton { text: "＋ 新增馆藏"; main_button: true; enabled: !dialog.busy && dialog.load_error === ""; onClicked: dialog.open_form(null) }
+            AdminButton { text: "新增馆藏"; main_button: true; enabled: !dialog.busy && dialog.load_error === ""; onClicked: dialog.open_form(null) }
             AdminButton { text: "刷新"; enabled: !dialog.busy; onClicked: dialog.load_copies() }
         }
         Tips { Layout.fillWidth: true; message: dialog.feedback; success: dialog.success; onDismissed: dialog.feedback = "" }

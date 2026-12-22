@@ -19,3 +19,4 @@ BookSearchBar {
         Layout.fillHeight: find_bar.fill_height
     }
 }
+// 这里的 inputField 和 actionButton 都是 BookSearchBar 提供的属性
