@@ -87,8 +87,8 @@ Page {
                             id: cover
                             anchors.fill: parent
                             anchors.margins: 8
-                            // 封面字段暂未确认，保留入口，缺图时显示占位。
-                            source: detailPage.book.cover_url || ""
+                            source: /^https:\/\//i.test(detailPage.book.cover_url)
+                                    ? detailPage.book.cover_url : ""
                             fillMode: Image.PreserveAspectFit
                             asynchronous: true
                             visible: status === Image.Ready

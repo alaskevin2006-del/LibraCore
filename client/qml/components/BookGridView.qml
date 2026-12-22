@@ -8,7 +8,7 @@ Item {
     id: root
 
     // 与原来的 BookListView 保持相同接口，方便后续替换。
-    // 数据使用页面已有的 ListModel，每本书需要有 bookTitle 字段。
+    // 大厅和收藏页提供书名与封面地址，旧书缺图时地址为空。
     property var bookModel: null
     signal bookClicked(int index)
     //GridView自带滚动功能
@@ -35,6 +35,7 @@ Item {
 
             // GridView 从当前数据中提供书名和下标，下标从 0 开始。
             required property string bookTitle
+            required property string cover_url
             required property int index
 
             width: grid.cellWidth
@@ -45,11 +46,9 @@ Item {
                 // 格子四周各留 10，卡片之间就有 20 的间隔。
                 anchors.margins: 10
                 bookTitle: bookItem.bookTitle
-                coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][bookItem.index % 4]
+                coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][Math.max(0, bookItem.index) % 4]
 
-                // 暂不绑定封面字段，显示 BookCard 内部的缺图占位。
-                // 后续确认接口的封面字段后，再把地址传给 coverSource。
-                coverSource: ""
+                coverSource: /^https:\/\//i.test(bookItem.cover_url) ? bookItem.cover_url : ""
 
                 // 把当前图书的下标交给页面，由页面决定如何打开详情。
                 onClicked: root.bookClicked(bookItem.index)
