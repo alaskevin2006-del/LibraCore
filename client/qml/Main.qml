@@ -63,6 +63,9 @@ ApplicationWindow {
         ReaderHome {
             currentUser: window.currentUser || ({})
             displayName: window.currentUser ? window.currentUser.display_name : ""
+            onNicknameSaved: function(name) {
+                window.currentUser = Object.assign({}, window.currentUser, { display_name: name })
+            }
             onLogoutRequested: window.logout()
             onPasswordChanged: {
                 window.clearSession()
