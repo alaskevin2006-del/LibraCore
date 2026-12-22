@@ -277,7 +277,15 @@ Page {
     BookService {
         id: booksApi
         onBooksReceived: function(books, meta) {
-            for (let book of books) visibleBooks.append(book)
+            // 旧书允许缺少出版信息。ListModel 的同一列需要保持相同类型。
+            for (let book of books) {
+                visibleBooks.append(Object.assign({}, book, {
+                    publisher: book.publisher || "",
+                    published_on: book.published_on || "",
+                    category: book.category || "",
+                    description: book.description || ""
+                }))
+            }
             if (meta.page < meta.total_pages) {
                 readerBooksPage.nextPage = meta.page + 1
                 nextBatch.start()

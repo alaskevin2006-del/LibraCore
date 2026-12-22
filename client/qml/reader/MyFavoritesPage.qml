@@ -19,7 +19,10 @@ Page {
     function updateVisibleBooks() {
         visibleBooks.clear()
         for (let book of filteredBooks)
-            visibleBooks.append({ bookTitle: String(book.title || book.bookTitle || "暂无书名") })
+            visibleBooks.append({
+                bookTitle: String(book.title || book.bookTitle || "暂无书名"),
+                cover_url: String(book.cover_url || "")
+            })
     }
     onFilteredBooksChanged: updateVisibleBooks()
     Component.onCompleted: updateVisibleBooks()

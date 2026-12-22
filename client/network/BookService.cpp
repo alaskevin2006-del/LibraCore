@@ -67,6 +67,8 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
                 }
                 auto row = book.toVariantMap();
                 row.insert("bookTitle", book.value("title").toString());
+                // New and legacy rows must expose the same ListModel role type.
+                row.insert("cover_url", book.value("cover_url").toString());
                 row.insert("isbn", book.value("isbn").toString());
                 books.append(row);
             }

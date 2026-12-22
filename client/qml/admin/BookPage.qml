@@ -1,4 +1,3 @@
-// 看到back_list
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
