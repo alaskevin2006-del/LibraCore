@@ -1,10 +1,39 @@
-> 本地封面补全版本要求 schema_version=3；先执行 `database/v1/migrations/003_book_covers.sql`，并配置 `LIBRA_PUBLIC_URL` 与可写、持久化的 `LIBRA_COVER_DIR`。详见 [封面服务](book-covers.md)。本次未部署或推送。
+> 本地封面补全版本要求 schema_version=3；先执行 `database/v1/migrations/003_book_covers.sql`，并配置 `LIBRA_PUBLIC_URL` 与可写、持久化的 `LIBRA_COVER_DIR`。详见 [封面服务交付记录](../../docs/reports/book-covers.md)。
 
 # LibraCore 完整后端 v1
 
 **公网已部署（2026-12-07）**：`https://124.221.230.69:18444`。准确路径、账号交付方式及迁移/验收记录见 [服务器交付报告](../../docs/reports/backend-deployment-20261207.md)。
 
-本目录是 LKX + ZYJ 的完整业务实现。第八周源文件保留在 `server/src`，选择旧目标需 `-DLIBRA_BUILD_WEEK8=ON`。新服务只使用 `database/v1/schema.sql`，不能连接旧表结构。
+本目录是 LKX + ZYJ 的完整业务实现。第八周源文件已归档至 `archive/week8-backend/`（含历史构建说明），不再参与构建。新服务只使用 `database/v1/schema.sql`，不能连接旧表结构。
+
+## 目录结构与类职责
+
+```text
+server/backend/
+├── CMakeLists.txt          # 构建配置：共享库 + 两个可执行目标
+├── include/                # 全部头文件
+│   ├── Types.h             #   Problem/Input/Output/Principal/Policy/Page 公共类型
+│   ├── Validator.h         #   请求校验与分页（静态方法）
+│   ├── Security.h          #   密码哈希、令牌摘要、随机值（静态方法）
+│   ├── ServerConfig.h      #   环境变量与 Drogon 配置构造（静态方法）
+│   ├── CoverStorage.h      #   封面图片校验与落盘（静态方法）
+│   ├── AuditLog.h          #   脱敏审计日志（静态方法）
+│   ├── Repository.h        #   数据访问：全部参数化 SQL
+│   ├── WorkerPool.h        #   有界任务队列的工作线程池
+│   ├── HttpApiServer.h     #   HTTP 路由、解析、限流与事务执行
+│   └── services/           #   业务服务层
+│       ├── ApiService.h    #     门面：公共校验、认证、按域分发
+│       ├── AuthService.h   #     登录/会话/个人资料/读者账号
+│       ├── CatalogService.h#     书目/副本/统计/导入导出
+│       ├── LoanService.h   #     借阅与归还
+│       └── ReaderService.h #     收藏与公告
+└── src/                    # 全部实现文件（与 include 同名对应）
+    ├── main.cpp            # libracore-server 主入口（唯一服务进程入口）
+    ├── admin_main.cpp      # libracore-admin 一次性管理员工具入口（非服务进程）
+    └── services/           # 业务服务实现
+```
+
+依赖方向：入口 → HttpApiServer → ApiService（门面）→ 四个领域服务 → Repository → 数据库。工具类（Validator/Security/ServerConfig/CoverStorage/AuditLog）无状态，被各层共享调用，不反向依赖业务层。
 
 ## 构建与验证
 
@@ -20,8 +49,6 @@ python3 tests/backend/integration.py build/backend
 ```
 
 集成测试自动创建独立临时数据库、随机密码与空闲端口，不访问已有实例。Python 依赖见 `tests/backend/requirements.txt`；默认需要 `mariadb-install-db`、`mariadbd`、`mariadb`、`mariadb-dump`。设置 `MYSQL_TEST_BASE` 为官方 MySQL 8 Linux 发行目录可测试真实 MySQL 8；需保证其动态库可加载。
-
-从 `server` 构建也可，产物在构建目录的 `backend/` 子目录；以上集成脚本的参数必须指向含两个可执行文件的目录。
 
 ## 初始化与运行
 

@@ -1,19 +1,26 @@
-#include "HttpApi.h"
-#include "Cover.h"
-#include <drogon/MultiPart.h>
-#include "Logging.h"
-#include "Service.h"
+#include "HttpApiServer.h"
+
+#include "AuditLog.h"
+#include "CoverStorage.h"
 #include "WorkerPool.h"
+#include "services/ApiService.h"
+
 #include <chrono>
+#include <drogon/MultiPart.h>
 #include <future>
 #include <unordered_map>
 
 namespace libra::backend {
+
 namespace {
+
 using Callback = std::function<void(const drogon::HttpResponsePtr &)>;
+
+// 把业务异常转成 problem+json 响应。
 void problem(const Callback &cb, const Problem &error, const std::string &path,
              const std::string &trace) {
     Json::Value b;
+
     b["type"] = "about:blank";
     b["status"] = error.status;
     b["code"] = error.code;
@@ -21,63 +28,89 @@ void problem(const Callback &cb, const Problem &error, const std::string &path,
     b["detail"] = error.what();
     b["instance"] = path;
     b["trace_id"] = trace;
+
     if (!error.pointer.empty()) {
         b["errors"][0]["pointer"] = error.pointer;
         b["errors"][0]["code"] = "INVALID_FIELD";
         b["errors"][0]["detail"] = error.what();
     }
+
     auto r = drogon::HttpResponse::newHttpJsonResponse(b);
+
     r->setStatusCode(static_cast<drogon::HttpStatusCode>(error.status));
     r->setContentTypeString("application/problem+json");
     r->addHeader("X-Request-ID", trace);
     r->addHeader("Cache-Control", "no-store");
-    if (error.status == 401)
+
+    if (error.status == 401) {
         r->addHeader("WWW-Authenticate", "Bearer");
-    if (error.status == 429)
+    }
+    if (error.status == 429) {
         r->addHeader("Retry-After", "60");
-    audit(trace, error.code);
+    }
+
+    AuditLog::write(trace, error.code);
     cb(r);
 }
-// Bounds both rate and memory. Uses the peer address, never spoofable forwarded headers.
+
+// 登录限流：按对端 IP 计数，每分钟最多 30 次；同时约束内存规模。
+// 只使用对端地址，不信任可伪造的转发头。
 class LoginLimiter {
     struct Window {
         std::chrono::steady_clock::time_point start;
         unsigned count = 0;
     };
-    std::mutex mutex_;
-    std::unordered_map<std::string, Window> windows_;
 
   public:
     bool allow(const std::string &peer) {
         std::lock_guard<std::mutex> lock(mutex_);
         auto now = std::chrono::steady_clock::now();
-        for (auto it = windows_.begin(); it != windows_.end();)
-            if (now - it->second.start > std::chrono::minutes(1))
+
+        for (auto it = windows_.begin(); it != windows_.end();) {
+            if (now - it->second.start > std::chrono::minutes(1)) {
                 it = windows_.erase(it);
-            else
+            } else {
                 ++it;
-        if (!windows_.count(peer) && windows_.size() >= 4096)
+            }
+        }
+
+        if (!windows_.count(peer) && windows_.size() >= 4096) {
             return false;
+        }
+
         auto &w = windows_[peer];
-        if (w.count == 0)
+
+        if (w.count == 0) {
             w.start = now;
+        }
+
         return ++w.count <= 30;
     }
+
+  private:
+    std::mutex mutex_;
+    std::unordered_map<std::string, Window> windows_;
 };
+
+// 在事务中执行一次业务请求；仅对明确可重试的并发失败重试，
+// 绝不重试无法确认是否已提交的事务。
 Output transact(drogon::orm::DbClient &db, const Input &in, Policy policy,
                 const std::string &trace) {
     for (int attempt = 0;; ++attempt) {
         auto completion = std::make_shared<std::promise<bool>>();
         auto future = completion->get_future();
         auto tx = db.newTransaction([completion](bool ok) { completion->set_value(ok); });
+
         require(bool(tx), 503, "SERVICE_UNAVAILABLE", "No database connection available");
+
         Output result;
+
         try {
-            // Set on the transaction's exact connection, not an arbitrary pooled connection.
-            // Existing hosts can use Asia/Shanghai globally; never change their global timezone.
+            // 在事务所属的确切连接上设置时区，不是任意一条池化连接。
+            // 已有宿主可全局使用 Asia/Shanghai；不要改动它们的全局时区。
             tx->execSqlSync("SET time_zone = '+00:00'");
             Repository repo(*tx);
-            Service service(repo, policy);
+            ApiService service(repo, policy);
             result = service.execute(in);
         } catch (const drogon::orm::SqlError &error) {
             tx->rollback();
@@ -87,16 +120,19 @@ Output transact(drogon::orm::DbClient &db, const Input &in, Policy policy,
                                    message.rfind("Lock wait timeout", 0) == 0 ||
                                    error.errcode() == 1020 || error.errcode() == 1213 ||
                                    error.errcode() == 1205;
-            if (!retryable || attempt >= 2)
+
+            if (!retryable || attempt >= 2) {
                 throw;
-            audit(trace, rowChanged ? "DB_ROW_CHANGED_RETRY" : "DB_CONCURRENCY_RETRY");
-            // Only rejected statements before COMMIT are retried, after explicit rollback.
-            // Never retry an unconfirmed commit: its outcome might already be durable.
+            }
+
+            AuditLog::write(trace, rowChanged ? "DB_ROW_CHANGED_RETRY" : "DB_CONCURRENCY_RETRY");
+            // 只有已显式回滚、未提交的语句才会重试。
             continue;
         } catch (...) {
             tx->rollback();
             throw;
         }
+
         tx.reset();
         require(future.wait_for(std::chrono::seconds(6)) == std::future_status::ready &&
                     future.get(),
@@ -105,44 +141,62 @@ Output transact(drogon::orm::DbClient &db, const Input &in, Policy policy,
         return result;
     }
 }
+
 void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy policy) {
     const auto trace = drogon::utils::getUuid(), path = req->path();
+
     try {
         auto db = drogon::app().getDbClient();
+
         if (in.operation == "ready") {
             auto result = db->execSqlSync("SELECT version FROM schema_version WHERE version=3");
             require(!result.empty(), 503, "SERVICE_UNAVAILABLE", "Schema version is unavailable");
+
             Json::Value b;
             b["status"] = "ready";
             cb(drogon::HttpResponse::newHttpJsonResponse(b));
             return;
         }
+
         if (in.operation == "uploadCover") {
-            Input auth = in; auth.operation = "me";
+            // 上传走独立路径：multipart 解析 + 管理员认证，不入 JSON 业务管道。
+            Input auth = in;
+            auth.operation = "me";
             auto actor = transact(*db, auth, policy, trace);
-            require(actor.body["data"]["role"] == "admin", 403, "PERMISSION_DENIED", "Administrator required");
-            require(req->getHeader("content-type").find("multipart/form-data") == 0,
-                    415, "UNSUPPORTED_MEDIA_TYPE", "Expected multipart/form-data");
+
+            require(actor.body["data"]["role"] == "admin", 403, "PERMISSION_DENIED",
+                    "Administrator required");
+            require(req->getHeader("content-type").find("multipart/form-data") == 0, 415,
+                    "UNSUPPORTED_MEDIA_TYPE", "Expected multipart/form-data");
+
             drogon::MultiPartParser parser;
             require(parser.parse(req) == 0 && parser.getFiles().size() == 1 &&
-                    parser.getFiles()[0].getItemName() == "file" && parser.getParameters().empty(),
+                        parser.getFiles()[0].getItemName() == "file" &&
+                        parser.getParameters().empty(),
                     400, "BAD_REQUEST", "Expected exactly one image in field file");
+
             auto bytes = parser.getFiles()[0].fileContent();
-            Json::Value body; body["data"]["cover_url"] = saveCover(bytes);
+            Json::Value body;
+            body["data"]["cover_url"] = CoverStorage::saveCover(bytes);
+
             auto response = drogon::HttpResponse::newHttpJsonResponse(body);
             response->setStatusCode(drogon::k201Created);
             response->addHeader("X-Request-ID", trace);
             response->addHeader("Cache-Control", "no-store");
-            audit(trace, "uploadCover_OK"); cb(response); return;
+            AuditLog::write(trace, "uploadCover_OK");
+            cb(response);
+            return;
         }
+
         auto result = transact(*db, in, policy, trace);
         auto response = result.status == 204
                             ? drogon::HttpResponse::newHttpResponse()
                             : drogon::HttpResponse::newHttpJsonResponse(result.body);
+
         response->setStatusCode(static_cast<drogon::HttpStatusCode>(result.status));
         response->addHeader("X-Request-ID", trace);
         response->addHeader("Cache-Control", "no-store");
-        audit(trace, in.operation + "_OK");
+        AuditLog::write(trace, in.operation + "_OK");
         cb(response);
     } catch (const Problem &e) {
         problem(cb, e, path, trace);
@@ -150,20 +204,23 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
         problem(cb, Problem(409, "DUPLICATE_RESOURCE", "Unique resource already exists"), path,
                 trace);
     } catch (const drogon::orm::SqlError &e) {
-        if (std::string(e.what()).rfind("Deadlock found", 0) == 0)
-            audit(trace, "DB_DEADLOCK");
-        else if (std::string(e.what()).rfind("Lock wait timeout", 0) == 0)
-            audit(trace, "DB_LOCK_TIMEOUT");
-        // v1.9.11 MySQL reports generic SqlError without errno/SQLSTATE.
-        // Inspect only the fixed server-message prefix; never emit its sensitive values.
-        if (e.errcode() == 1062 || std::string(e.what()).rfind("Duplicate entry ", 0) == 0)
-            problem(cb, Problem(409, "DUPLICATE_RESOURCE", "Unique resource already exists"), path,
-                    trace);
-        else
+        if (std::string(e.what()).rfind("Deadlock found", 0) == 0) {
+            AuditLog::write(trace, "DB_DEADLOCK");
+        } else if (std::string(e.what()).rfind("Lock wait timeout", 0) == 0) {
+            AuditLog::write(trace, "DB_LOCK_TIMEOUT");
+        }
+
+        // v1.9.11 的 MySQL 报文是不带 errno/SQLSTATE 的通用 SqlError。
+        // 只检查固定的服务端消息前缀，绝不输出其中可能敏感的取值。
+        if (e.errcode() == 1062 || std::string(e.what()).rfind("Duplicate entry ", 0) == 0) {
+            problem(cb, Problem(409, "DUPLICATE_RESOURCE", "Unique resource already exists"),
+                    path, trace);
+        } else {
             problem(cb,
                     Problem(503, "SERVICE_UNAVAILABLE",
                             "Database operation failed; check resource state before retrying"),
                     path, trace);
+        }
     } catch (const drogon::orm::DrogonDbException &) {
         problem(cb,
                 Problem(503, "SERVICE_UNAVAILABLE",
@@ -173,10 +230,14 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
         problem(cb, Problem(500, "INTERNAL_ERROR", "Unexpected server error"), path, trace);
     }
 }
+
 } // namespace
-void registerApi(Policy policy) {
+
+void HttpApiServer::registerRoutes() {
     auto pool = std::make_shared<WorkerPool>();
     auto limiter = std::make_shared<LoginLimiter>();
+    Policy policy = policy_;
+
     drogon::app().setCustomErrorHandler(
         [](drogon::HttpStatusCode status, const drogon::HttpRequestPtr &req) {
             drogon::HttpResponsePtr out;
@@ -186,6 +247,7 @@ void registerApi(Policy policy) {
                     req ? req->path() : "", drogon::utils::getUuid());
             return out;
         });
+
     drogon::app().registerHandler("/health",
                                   [](const drogon::HttpRequestPtr &, Callback &&cb) {
                                       Json::Value b;
@@ -193,33 +255,46 @@ void registerApi(Policy policy) {
                                       cb(drogon::HttpResponse::newHttpJsonResponse(b));
                                   },
                                   {drogon::Get});
+
+    // 统一的路由注册入口：解析查询、认证头与 JSON 请求体后交给工作线程池。
     auto route = [pool, limiter, policy](const std::string &path, drogon::HttpMethod method,
                                          const std::string &op, bool withId = false) {
         auto dispatch = [pool, limiter, policy, op](const drogon::HttpRequestPtr &req, Callback cb,
                                                     std::string id) {
             try {
-                if (op == "login" || op == "changePassword")
+                if (op == "login" || op == "changePassword") {
                     require(limiter->allow(req->peerAddr().toIp()), 429, "RATE_LIMITED",
                             "Too many login attempts");
+                }
+
                 Input in;
                 in.operation = op;
                 in.id = std::move(id);
-                for (const auto &p : req->getParameters())
+
+                for (const auto &p : req->getParameters()) {
                     in.query.emplace(p.first, p.second);
+                }
+
                 auto auth = req->getHeader("authorization");
-                if (auth.rfind("Bearer ", 0) == 0)
+
+                if (auth.rfind("Bearer ", 0) == 0) {
                     in.token = auth.substr(7);
-                if (op != "uploadCover" && (req->method() == drogon::Post || req->method() == drogon::Patch)) {
+                }
+
+                if (op != "uploadCover" &&
+                    (req->method() == drogon::Post || req->method() == drogon::Patch)) {
                     if (op != "returnLoan" && op != "logout") {
                         require(req->getHeader("content-type").find("application/json") == 0, 415,
                                 "UNSUPPORTED_MEDIA_TYPE", "Expected application/json");
                         auto json = req->getJsonObject();
                         require(bool(json), 400, "BAD_REQUEST", "Malformed JSON");
                         in.body = *json;
-                    } else
+                    } else {
                         require(req->body().empty(), 400, "BAD_REQUEST",
                                 "This action has no request body");
+                    }
                 }
+
                 require(pool->submit(
                             [req, cb, in = std::move(in), policy] { handle(req, cb, in, policy); }),
                         503, "SERVICE_UNAVAILABLE", "Request queue is full");
@@ -227,37 +302,49 @@ void registerApi(Policy policy) {
                 problem(cb, e, req->path(), drogon::utils::getUuid());
             }
         };
-        if (withId)
+
+        if (withId) {
             drogon::app().registerHandler(
                 path,
                 [dispatch](const drogon::HttpRequestPtr &req, Callback &&cb, std::string id) {
                     dispatch(req, std::move(cb), std::move(id));
                 },
                 {method});
-        else
+        } else {
             drogon::app().registerHandler(
                 path,
                 [dispatch](const drogon::HttpRequestPtr &req, Callback &&cb) {
                     dispatch(req, std::move(cb), {});
                 },
                 {method});
+        }
     };
-    drogon::app().registerHandler("/media/covers/{1}",
+
+    // 封面文件的匿名下载：文件名白名单校验，防路径穿越。
+    drogon::app().registerHandler(
+        "/media/covers/{1}",
         [](const drogon::HttpRequestPtr &req, Callback &&cb, std::string name) {
             try {
-                auto path = coverPath(name);
-                require(std::filesystem::is_regular_file(path), 404, "RESOURCE_NOT_FOUND", "Cover not found");
+                auto path = CoverStorage::coverPath(name);
+                require(std::filesystem::is_regular_file(path), 404, "RESOURCE_NOT_FOUND",
+                        "Cover not found");
+
                 auto response = drogon::HttpResponse::newFileResponse(path.string());
-                response->setContentTypeString(name.substr(name.size()-4) == ".png" ? "image/png" : "image/jpeg");
+                response->setContentTypeString(name.substr(name.size() - 4) == ".png"
+                                                   ? "image/png"
+                                                   : "image/jpeg");
                 response->addHeader("X-Content-Type-Options", "nosniff");
                 response->addHeader("Cache-Control", "public, max-age=86400");
                 cb(response);
             } catch (const Problem &e) {
                 problem(cb, e, req->path(), drogon::utils::getUuid());
             } catch (const std::exception &) {
-                problem(cb, Problem(500, "INTERNAL_ERROR", "Cannot read cover"), req->path(), drogon::utils::getUuid());
+                problem(cb, Problem(500, "INTERNAL_ERROR", "Cannot read cover"), req->path(),
+                        drogon::utils::getUuid());
             }
-        }, {drogon::Get});
+        },
+        {drogon::Get});
+
     using namespace drogon;
     route("/api/v1/uploads/images", Post, "uploadCover");
     route("/ready", Get, "ready");
@@ -299,4 +386,5 @@ void registerApi(Policy policy) {
     route("/api/v1/loans/{1}", Get, "getLoan", true);
     route("/api/v1/loans/{1}/return", Post, "returnLoan", true);
 }
+
 } // namespace libra::backend

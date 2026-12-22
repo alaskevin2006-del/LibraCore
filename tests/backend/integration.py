@@ -221,7 +221,8 @@ def main():
             check('archive hides listing but preserves history', request('/api/v1/books?q=' + 'TX-TEST', expected=200)[1]['meta']['total'] == 0 and request(book_path, expected=200)[1]['data']['status'] == 'archived')
             request('/api/v1/readers/' + readers[0]['id'], 'DELETE', token=admin, expected=204)
             request('/api/v1/me', token=reader_a, expected=401)
-            request('/api/v1/auth/login', 'POST', {'username': 'reader-a', 'password': reader_password}, expected=401)
+            # 停用账号登录返回 403，前端据此提示“账号已停用”而非“密码错误”。
+            request('/api/v1/auth/login', 'POST', {'username': 'reader-a', 'password': reader_password}, expected=403)
             request('/api/v1/readers/' + readers[0]['id'], 'PATCH', {'is_active': True}, admin, 200)
             reader_a = login('reader-a', reader_password)
             request(loan_path, token=reader_a, expected=200)

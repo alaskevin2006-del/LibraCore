@@ -57,10 +57,13 @@ def verify_covers(port, admin, reader, request, check, contract, *unused):
     path = '/api/v1/books/'+book['id']
     assert request(path, expected=200)[1]['data']['cover_url'] == urls[0]
     assert any(b['cover_url']==urls[0] for b in request('/api/v1/books', expected=200)[1]['data'])
-    request(path, 'PATCH', {'cover_url':urls[1]}, admin, 422)
+    # 编辑允许更换封面；伪造地址仍然拒绝。
+    assert request(path, 'PATCH', {'cover_url':urls[1]}, admin, 200)[1]['data']['cover_url'] == urls[1]
+    request(path, 'PATCH', {'cover_url':'https://elsewhere.invalid/x.png'}, admin, 422)
+    request(path, 'PATCH', {'cover_url':base+'/media/covers/'+'0'*32+'.png'}, admin, 422)
     request('/api/v1/books', 'POST', {'title':'X','author':'Test','cover_url':'https://elsewhere.invalid/x.png'}, admin, 422)
     request('/api/v1/books', 'POST', {'title':'X','author':'Test','cover_url':base+'/media/covers/'+'0'*32+'.png'}, admin, 422)
-    check('cover URL saved to SQL and returned by list/detail; forged URLs and replacement rejected', True)
+    check('cover URL saved to SQL and returned by list/detail; forged URLs rejected, replacement allowed', True)
     request(path, 'DELETE', token=admin, expected=204)
     book = request('/api/v1/books', 'POST', {'title':'No cover','author':'Test'}, admin, 201)[1]['data']
     check('book creation without upload remains compatible', book['cover_url'] is None)
