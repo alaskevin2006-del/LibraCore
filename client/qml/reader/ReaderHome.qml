@@ -75,7 +75,12 @@ Page {
             if (kind === "borrow") readerHome.borrowRequest = ""
             if (result.status === 401) { readerHome.logoutRequested(); return }
             if (!result.ok) {
-                readerHome.loanMessage = result.status === 409 ? "该副本已不可借，请刷新后重试" : result.message
+                if (result.code === "LOAN_LIMIT_REACHED")
+                    readerHome.loanMessage = "您已超出最大借阅数量，若想借阅，请先还书"
+                else if (result.code === "COPY_UNAVAILABLE")
+                    readerHome.loanMessage = "该副本已不可借，请刷新后重试"
+                else
+                    readerHome.loanMessage = result.message
                 return
             }
             // QVariantList reaches QML as a sequence, not a native JS Array.
@@ -186,6 +191,7 @@ Page {
     }
     Component.onCompleted: loadLoans()
     signal logoutRequested()
+    signal passwordChanged()
     // 当前已打开的主页面标识，传给导航栏以显示选中状态。
     // 默认 home 对应平台首页；它只是字符串，不会自己切换页面。
     property string currentPage: "home"
@@ -200,6 +206,7 @@ Page {
         property var pending: []
         property string operation: ""
         property string targetId: ""
+        signal favoriteChanged(string bookId, bool added)
         readonly property string endpoint: "/api/v1/me/favorites"
 
         Component.onCompleted: refresh()
@@ -224,6 +231,7 @@ Page {
             if (readerHome.previewMode) {
                 books = remove ? books.filter(item => String(item.id) !== targetId)
                                : [Object.assign({}, book)].concat(books)
+                favoriteChanged(targetId, !remove)
                 return
             }
             refreshError = ""
@@ -240,6 +248,7 @@ Page {
             }
             if (operation === "DELETE") {
                 books = books.filter(item => String(item.id) !== targetId)
+                favoriteChanged(targetId, false)
                 return
             }
             // 与借阅列表一致，将 Qt 返回的 QVariantList 转成原生 JS 数组后再校验和拼接。
@@ -250,6 +259,7 @@ Page {
                     return
                 }
                 books = [body.data].concat(books.filter(item => String(item.id) !== targetId))
+                favoriteChanged(targetId, true)
             } else {
                 if (!body || !Array.isArray(body.data) || !body.meta || !Number.isInteger(body.meta.total_pages)) {
                     refreshError = "收藏列表格式异常，请重新刷新。"
@@ -296,6 +306,7 @@ Page {
         previewAvailability = counts
         previewLoans = [{ book_title: book.title, book: currentBook(book), status: "active",
             borrowed_at: Qt.formatDate(new Date(), "yyyy-MM-dd"), due_at: "待规则确认", returned_at: "" }].concat(previewLoans)
+        borrowSucceeded(book.id)
     }
     // 整个读者端内容区的浅灰背景。
     background: Rectangle { color: "#f6f8f3" }
@@ -365,7 +376,7 @@ Page {
             // 例如点击“图书大厅”：pageName 的值就是 "books"。
             onPageRequested: function(pageName) { readerHome.openPage(pageName) }
             // 接收头像菜单操作：profile / password / logout。
-            // 退出交给 Main 清理会话，其余账户入口暂为占位。
+            enabled: !(readerStack.currentItem instanceof ChangePasswordPage && readerStack.currentItem.saving)
             onAccountRequested: function(action) {
                 if (action === "logout") {
                     readerHome.logoutRequested()
@@ -376,9 +387,8 @@ Page {
                         readerStack.push(profileComponent)
                     return
                 }
-                placeholderTitle.text = action === "profile" ? "个人信息" : action === "password" ? "修改密码" : "退出登录"
-                // 更新提示标题后，打开公共占位弹窗。
-                placeholderDialog.open()
+                if (action === "password" && !readerStack.busy && !(readerStack.currentItem instanceof ChangePasswordPage))
+                    readerStack.push(passwordComponent)
             }
         }
         // 页面容器：可以把它理解成一叠页面，只展示最上面的一页。
@@ -396,6 +406,14 @@ Page {
         }
     }
     // Component 是可供创建页面的模板，不会仅因声明就显示。
+    Component {
+        id: passwordComponent
+        ChangePasswordPage {
+            previewMode: readerHome.previewMode
+            onBackRequested: readerStack.pop()
+            onPasswordChanged: readerHome.passwordChanged()
+        }
+    }
     // StackView 使用这个模板时，才创建里面的 ReaderIndexPage 实例。
     Component {
         id: indexComponent

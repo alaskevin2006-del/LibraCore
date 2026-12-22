@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../components"
-import "../admin" as Admin
 
 // 独立详情页：接收外层传入的图书数据，只显示信息和发出返回信号。
 Page {
@@ -19,18 +18,21 @@ Page {
     background: Rectangle { color: "#f6f8f3" }
 
     function showBorrowSuccess() {
-        borrowNotice.message = "借阅成功"
+        notice.show("借阅成功", true)
     }
 
-    footer: Item {
-        implicitHeight: borrowNotice.visible ? borrowNotice.implicitHeight + 32 : 0
-        Admin.Tips {
-            id: borrowNotice
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.max(0, Math.min(1100, parent.width - 48))
-            y: 8
-            success: true
-            onDismissed: message = ""
+    footer: BottomNotice { id: notice }
+
+    onMessageChanged: if (message) notice.show(message)
+    Connections {
+        target: detailPage.favoriteStore
+        function onFavoriteChanged(bookId, added) {
+            if (bookId === String(detailPage.book.id))
+                notice.show(added ? "收藏成功" : "已取消收藏", true)
+        }
+        function onRefreshErrorChanged() {
+            const error = detailPage.favoriteStore.refreshError
+            if (error) notice.show(error)
         }
     }
 
@@ -55,7 +57,6 @@ Page {
             y: 24
             spacing: 20
 
-            Label { text: detailPage.favoriteStore && detailPage.favoriteStore.refreshError || detailPage.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
             Button {
                 text: "← 返回" + detailPage.returnLabel
                 flat: true
@@ -123,7 +124,7 @@ Page {
                             Button {
                                 id: borrowButton
                                 text: detailPage.borrowing ? "正在借阅…" : detailPage.borrowed ? "已借阅" : "借阅"
-                                enabled: !detailPage.borrowing && !detailPage.borrowed && Number(detailPage.book.available_copies) > 0
+                                enabled: !detailPage.borrowing && (detailPage.borrowed || Number(detailPage.book.available_copies) >= 0)
                                 Layout.minimumWidth: 160
                                 Layout.maximumWidth: 160
                                 Layout.preferredWidth: 160
@@ -145,7 +146,14 @@ Page {
                                     border.color: "#305e4d"
                                     border.width: 1
                                 }
-                                onClicked: borrowDialog.open()
+                                onClicked: {
+                                    if (detailPage.borrowed)
+                                        notice.show("您已借阅，不能重复借阅")
+                                    else if (Number(detailPage.book.available_copies) === 0)
+                                        notice.show("当前可借数量为 0，暂时无法借阅")
+                                    else
+                                        borrowDialog.open()
+                                }
                             }
                             Button {
                                 id: favoriteButton
