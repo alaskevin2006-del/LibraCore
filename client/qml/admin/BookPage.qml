@@ -429,13 +429,6 @@ Page {
             elide: Text.ElideRight
         }
         Tips { Layout.fillWidth: true; message: page.feedback; success: page.show_success; onDismissed: page.feedback = "" }
-        Label {
-            Layout.fillWidth: true
-            visible: kind_list.error !== ""
-            text: "分类加载失败，可点击“刷新”重试。"
-            color: "#62736b"
-            wrapMode: Text.Wrap
-        }
         Label { text: "正在导出图书清单…"; visible: exporter.busy }
         Label {
             Layout.alignment: Qt.AlignHCenter
@@ -446,123 +439,128 @@ Page {
             }
             color: "#62736b"
         }
-        Label { Layout.fillWidth: true; text: page.load_error; visible: text !== ""; color: "#b3261e"; wrapMode: Text.Wrap }
-        AdminButton { text: "重试查询"; visible: page.load_error !== ""; enabled: !page.busy; onClicked: page.load_books() }
-        Label { text: "暂无匹配的图书"; visible: !(page.loading || page.load_error !== "" || book_model.count !== 0) }
-
-        Label {
+        Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            visible: page.book_loading
-            text: "正在加载图书…"
-            color: "#62736b"
-        }
-        Flickable {
-            id: book_table
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            visible: !page.book_loading && page.load_error === ""
+            Layout.minimumHeight: 0
             clip: true
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            contentWidth: Math.max(width, 940)
-            contentHeight: height
-            ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
+            Flickable {
+                id: book_table
+                anchors.fill: parent
+                clip: true
+                flickableDirection: Flickable.HorizontalFlick
+                boundsBehavior: Flickable.StopAtBounds
+                contentWidth: Math.max(width, 940)
+                contentHeight: height
+                ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
 
-            // 表头和书目共用列宽，多出的空间分给书名和作者。
-            readonly property real extra: (contentWidth - 940) / 2
-            readonly property var widths: [180 + extra, 120 + extra, 160, 130, 70, 70, 80]
+                // 表头和书目共用列宽，多出的空间分给书名和作者。
+                readonly property real extra: (contentWidth - 940) / 2
+                readonly property var widths: [180 + extra, 120 + extra, 160, 130, 70, 70, 80]
 
-            RowLayout {
-                x: 10
-                height: 32
-                spacing: 12
-                Repeater {
-                    model: ["书名", "作者", "ISBN", "分类", "馆藏", "可借", "状态"]
-                    TableText {
-                        required property int index
-                        required property string modelData
-                        column_width: book_table.widths[index]
-                        text: modelData
-                        font.bold: true
-                        horizontalAlignment: index < 4 ? Text.AlignLeft : Text.AlignHCenter
+                RowLayout {
+                    x: 10
+                    height: 32
+                    spacing: 12
+                    Repeater {
+                        model: ["书名", "作者", "ISBN", "分类", "馆藏", "可借", "状态"]
+                        TableText {
+                            required property int index
+                            required property string modelData
+                            column_width: book_table.widths[index]
+                            text: modelData
+                            font.bold: true
+                            horizontalAlignment: index < 4 ? Text.AlignLeft : Text.AlignHCenter
+                        }
                     }
                 }
-            }
-            ListView {
-                id: book_list
-                y: 36
-                width: book_table.contentWidth
-                height: Math.max(0, book_table.height - y - 16)
-                clip: true
-                spacing: 4
-                model: book_model
-                delegate: Rectangle {
-                    id: book_row
-                    required property int index
-                    required property string book_id
-                    required property string book_title
-                    required property string author
-                    required property string isbn
-                    required property string category
-                    required property string total_count
-                    required property string left_count
-                    required property string book_status
-                    width: ListView.view.width
-                    height: 70
-                    color: {
-                        if (page.now_index === index) {
-                            return "#e2ede1"
-                        } else {
-                            return "#eef3eb"
-                        }
-                    }
-                    border.color: {
-                        if (page.now_index === index) {
-                            return "#305e4d"
-                        } else {
-                            return "#dce6da"
-                        }
-                    }
-                    radius: 8
-                    RowLayout {
-                        x: 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 12
-                        TableText { column_width: book_table.widths[0]; text: book_row.book_title; textFormat: Text.PlainText; font.bold: true }
-                        TableText { column_width: book_table.widths[1]; text: book_row.author; textFormat: Text.PlainText }
-                        TableText { column_width: book_table.widths[2]; text: book_row.isbn || "暂无"; textFormat: Text.PlainText }
-                        TableText { column_width: book_table.widths[3]; text: book_row.category || "暂无"; textFormat: Text.PlainText }
-                        TableText { column_width: book_table.widths[4]; text: book_row.total_count; horizontalAlignment: Text.AlignHCenter }
-                        TableText { column_width: book_table.widths[5]; text: book_row.left_count; horizontalAlignment: Text.AlignHCenter }
-                        TableText {
-                            column_width: book_table.widths[6]
-                            horizontalAlignment: Text.AlignHCenter
-                            text: {
-                                if (book_row.book_status === "active") return "在架"
-                                if (book_row.book_status === "archived") return "已下架"
-                                return "暂无"
+                ListView {
+                    id: book_list
+                    y: 36
+                    width: book_table.contentWidth
+                    height: Math.max(0, book_table.height - y - 16)
+                    clip: true
+                    spacing: 4
+                    model: book_model
+                    delegate: Rectangle {
+                        id: book_row
+                        required property int index
+                        required property string book_id
+                        required property string book_title
+                        required property string author
+                        required property string isbn
+                        required property string category
+                        required property string total_count
+                        required property string left_count
+                        required property string book_status
+                        width: ListView.view.width
+                        height: 70
+                        color: {
+                            if (page.now_index === index) {
+                                return "#e2ede1"
+                            } else {
+                                return "#eef3eb"
                             }
                         }
+                        border.color: {
+                            if (page.now_index === index) {
+                                return "#305e4d"
+                            } else {
+                                return "#dce6da"
+                            }
+                        }
+                        radius: 8
+                        RowLayout {
+                            x: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 12
+                            TableText { column_width: book_table.widths[0]; text: book_row.book_title; textFormat: Text.PlainText; font.bold: true }
+                            TableText { column_width: book_table.widths[1]; text: book_row.author; textFormat: Text.PlainText }
+                            TableText { column_width: book_table.widths[2]; text: book_row.isbn || "暂无"; textFormat: Text.PlainText }
+                            TableText { column_width: book_table.widths[3]; text: book_row.category || "暂无"; textFormat: Text.PlainText }
+                            TableText { column_width: book_table.widths[4]; text: book_row.total_count; horizontalAlignment: Text.AlignHCenter }
+                            TableText { column_width: book_table.widths[5]; text: book_row.left_count; horizontalAlignment: Text.AlignHCenter }
+                            TableText {
+                                column_width: book_table.widths[6]
+                                horizontalAlignment: Text.AlignHCenter
+                                text: {
+                                    if (book_row.book_status === "active") return "在架"
+                                    if (book_row.book_status === "archived") return "已下架"
+                                    return "暂无"
+                                }
+                            }
+                        }
+                        Label {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 14
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "›"
+                            color: "#62736b"
+                            font.pixelSize: 24
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            enabled: !page.busy
+                            onClicked: page.open_detail(book_row.index)
+                        }
                     }
-                    Label {
-                        anchors.right: parent.right
-                        anchors.rightMargin: 14
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "›"
-                        color: "#62736b"
-                        font.pixelSize: 24
-                    }
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        enabled: !page.busy
-                        onClicked: page.open_detail(book_row.index)
-                    }
+                    ScrollBar.vertical: Basic.ScrollBar {}
                 }
-                ScrollBar.vertical: Basic.ScrollBar {}
+            }
+            Label {
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: 16
+                width: Math.max(0, parent.width - 48)
+                visible: page.book_loading || page.load_error !== "" || book_model.count === 0
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                color: page.load_error !== "" ? "#c45656" : "#62736b"
+                text: {
+                    if (page.book_loading) return "正在加载图书…"
+                    if (page.load_error !== "") return page.load_error
+                    return "暂无匹配的图书"
+                }
             }
         }
         Label {

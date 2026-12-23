@@ -68,7 +68,7 @@ Page { // 首页页面
         book_rows = []
         kind_rows = []
         book_message = message
-        kind_message = "统计未完成：" + message
+        kind_message = message
     }
 
     function got_books_page(books, meta) { // 接收当前页的图书数据与分页元数据
@@ -277,7 +277,6 @@ Page { // 首页页面
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: kind_chart.show_rows.length === 0
-                            Label { anchors.centerIn: parent; visible: !page.loading; text: "暂无可展示的统计数据"; color: "#62736b" }
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -363,7 +362,6 @@ Page { // 首页页面
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: page.loan_chart_rows.length === 0
-                            Label { anchors.centerIn: parent; visible: !page.loading; text: "暂无可展示的统计数据"; color: "#62736b" }
                         }
                         RowLayout {
                             Layout.fillWidth: true

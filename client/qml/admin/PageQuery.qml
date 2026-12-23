@@ -1,7 +1,7 @@
 import QtQuick
 import LibraCore.Network 1.0
 
-// 所有页读完并核对条数后，才把整份列表交给页面。
+// 自动分页查询，所有页读完并核对条数后，才把整份列表交给页面。
 Item {
     id: query
     visible: false
@@ -18,7 +18,7 @@ Item {
         if (result.errorKind === "network") return result.message
         if (result.status === 401) return "登录已失效，请重新登录"
         if (result.status === 403) return "当前账号没有操作权限"
-        if (result.status === 404 || result.status === 405) return "服务暂不可用（HTTP " + result.status + "）"
+        if (result.status === 404 || result.status === 405) return "服务暂不可用"
         return (result.body && result.body.detail) || result.message || "请求失败"
     }
     function ask_page() {
@@ -58,10 +58,6 @@ Item {
             }
             if (query.next_page === 1)
                 query.need_total = meta.total
-            if (meta.total > 10000 || meta.total !== query.need_total) {
-                query.fail("数据超过 10000 条或查询期间发生变化，请缩小查询范围或刷新")
-                return
-            }
 
             for (let index = 0; index < rows.length; index++) {
                 const row = rows[index]
