@@ -129,7 +129,12 @@ Page {
                 return_box.close(); page.save_tip = true; page.load_loans(); return
             }
             if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || result.status === 409 || (result.status >= 200 && result.status < 300)) {
-                return_box.close(); page.success = false; page.feedback = "归还结果需要核对，请查看最新借阅状态"; page.load_loans(); return
+                return_box.close(); page.success = false
+                page.feedback = "归还结果需要核对，请查看最新借阅状态"
+                if (result.errorKind === "network")
+                    page.feedback = "网络连接异常，请在网络恢复后刷新借阅记录，确认是否已归还。"
+                page.load_loans()
+                return
             }
             page.form_error = loan_query.error_text(result)
         }
@@ -309,7 +314,7 @@ Page {
                                     maximumLineCount: 3
                                 }
                                 Item { Layout.minimumWidth: loan_table.button_width; Layout.preferredWidth: loan_table.button_width; Layout.maximumWidth: loan_table.button_width; Layout.fillHeight: true
-                                    AdminButton { anchors.centerIn: parent; text: "办理归还"; visible: row.modelData.status === "active"; enabled: !page.busy; main_button: true; onClicked: page.open_return(row.modelData) }
+                                    AdminButton { anchors.centerIn: parent; text: "办理归还"; visible: row.modelData.status === "active"; enabled: !page.busy; onClicked: page.open_return(row.modelData) }
                                     Label { anchors.centerIn: parent; text: "—"; color: "#62736b"; visible: row.modelData.status === "returned" }
                                 }
                             }
@@ -371,7 +376,7 @@ Page {
             padding: 12
             background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !page.saving; onClicked: return_box.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: page.saving ? "归还中…" : "确认归还"; main_button: true; enabled: !page.busy; onClicked: page.give_back(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: page.saving ? "归还中…" : "确认归还"; enabled: !page.busy; onClicked: page.give_back(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 }

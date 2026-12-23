@@ -42,7 +42,6 @@ Dialog {
         padding: 12
         background: Rectangle { color: "transparent" }
         delegate: AdminButton {
-            main_button: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
         }
     }
     onOpened: {

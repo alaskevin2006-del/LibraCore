@@ -54,7 +54,7 @@ Page {
 
     function error_text(result) {
         if (result.errorKind === "network")
-            return "网络连接失败，请检查网络"
+            return result.message
         if (result.status === 401)
             return "登录失效，请重新登录"
         if (result.status === 403)
@@ -256,6 +256,10 @@ Page {
 
     function got_image(result) {
         image_request = ""
+        if (result.errorKind === "network") {
+            editor.error_message = "封面上传失败：" + result.message
+            return
+        }
         if (!result.ok || !result.body || !result.body.data || !result.body.data.cover_url) {
             let code = "未收到 HTTP 响应"
             if (result.status > 0) code = "HTTP " + result.status
@@ -265,7 +269,7 @@ Page {
             if (result.body && result.body.detail) reason = result.body.detail
             else if (result.body && result.body.message) reason = result.body.message
             else if (result.ok) reason = "服务器没有返回封面地址"
-            else if (result.errorKind === "network" || result.errorKind === "json") reason = result.message
+            else if (result.errorKind === "json") reason = result.message
             else if (result.status === 401) reason = "请重新登录"
             else if (result.status === 403) reason = "没有上传权限"
             else if (result.status === 404) reason = "找不到封面上传接口"
@@ -314,10 +318,13 @@ Page {
             if (result.code === "DUPLICATE_RESOURCE")
                 message = "该 ISBN 已存在，请核对后再保存"
             if (result.errorKind === "network" || result.status >= 500) {
-                message += "；写入结果未确认，请刷新核对。"
+                if (result.errorKind === "network")
+                    message = "网络连接异常，无法确认操作是否成功。请在网络恢复后刷新图书列表核对。"
+                else
+                    message += "，请刷新图书列表核对。"
                 if (show_detail) {
                     need_reload = true
-                    detail_message = "上次写入结果未确认，请刷新详情。"
+                    detail_message = "无法确认操作是否成功，请刷新详情核对。"
                 }
             }
             if (write_method === "DELETE")
@@ -405,7 +412,7 @@ Page {
             Layout.fillWidth: true
             spacing: 8
             enabled: !page.busy
-            AdminButton { main_button: true; text: "新增图书"; onClicked: editor.open_book(null) }
+            AdminButton { text: "新增图书"; onClicked: editor.open_book(null) }
             AdminButton { text: "批量导入"; onClicked: page.show_import = true }
             AdminButton { text: "导出图书清单"; onClicked: exporter.open() }
             AdminButton {

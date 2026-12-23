@@ -308,7 +308,6 @@ AdminDialog {
             Layout.rightMargin: 12
             Layout.bottomMargin: 12
             Layout.topMargin: 12
-            main_button: true
             text: editor.saving ? "保存中…" : "保存"
             enabled: !editor.saving && (!editor.editing || editor.can_edit)
             onClicked: editor.submit()

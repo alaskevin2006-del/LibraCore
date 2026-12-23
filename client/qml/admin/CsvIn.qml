@@ -189,10 +189,13 @@ Page {
             if (result.code === "DUPLICATE_RESOURCE") detail = "ISBN已存在"
             else if (result.status === 401) detail = "请重新登录"
             else if (result.status === 403) detail = "没有导入权限"
+            else if (result.errorKind === "network") detail = "网络连接异常"
             else if (uncertain) detail = "结果未确认，请核对书目"
             page.set_state(page.next_row, detail)
             page.running = false
             page.message = "导入失败：已导入" + page.imported_count + "种图书，第" + page.rows[page.next_row].number + "行" + detail
+            if (result.errorKind === "network")
+                page.message += "。网络恢复后，请先核对该书是否已导入。"
         }
     }
 
@@ -260,7 +263,7 @@ Page {
             Layout.fillWidth: true
             AdminButton { text: "下载模板"; enabled: !page.running; onClicked: make_box.open() }
             AdminButton { text: "选择文件"; enabled: !page.running; onClicked: open_box.open() }
-            AdminButton { text: "开始导入"; main_button: true; enabled: page.can_import; onClicked: sure_box.open() }
+            AdminButton { text: "开始导入"; enabled: page.can_import; onClicked: sure_box.open() }
         }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; visible: text !== ""; textFormat: Text.PlainText; color: "#203f36" }
         Flickable {

@@ -97,7 +97,9 @@ ApiClient::Response ApiClient::readResponse(QNetworkReply &reply)
             : tr("请求失败（HTTP %1，%2）").arg(response.status).arg(response.code);
     } else if (reply.error() != QNetworkReply::NoError || response.status < 200) {
         response.errorKind = "network";
-        response.message = tr("请求失败：%1").arg(reply.errorString());
+        response.message = tr("连接失败，请检查网络后重试");
+        if (reply.error() == QNetworkReply::TimeoutError)
+            response.message = tr("连接超时，请稍后重试");
     } else if ((response.status != 204 && response.status != 205 && response.json.isNull())
                || parseError.error != QJsonParseError::NoError) {
         response.errorKind = "json";

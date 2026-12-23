@@ -92,7 +92,12 @@ AdminDialog {
             if (!result.ok || result.status !== expected) {
                 dialog.form_error = result.code === "DUPLICATE_RESOURCE" ? "该馆藏编号已存在" : result.code === "RESOURCE_IN_USE" ? "该册图书尚未归还，无法移除" : copy_query.error_text(result)
                 if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)) {
-                    dialog.changed = true; editor.close(); remove_box.close(); dialog.show_error("操作结果未确认，请核对最新馆藏后再操作"); dialog.load_copies()
+                    dialog.changed = true; editor.close(); remove_box.close()
+                    if (result.errorKind === "network")
+                        dialog.show_error("网络连接异常，请在网络恢复后刷新馆藏，确认操作是否成功。")
+                    else
+                        dialog.show_error("操作结果未确认，请核对最新馆藏后再操作")
+                    dialog.load_copies()
                 }
                 return
             }
@@ -110,7 +115,7 @@ AdminDialog {
         Label { Layout.fillWidth: true; text: dialog.loading || dialog.load_error !== "" ? "馆藏数量暂未确认" : "馆藏总量：" + dialog.used_copies.length + " 册     可借：" + dialog.free_copies.length + " 册     已借出：" + (dialog.used_copies.length - dialog.free_copies.length) + " 册"; wrapMode: Text.Wrap }
         RowLayout {
             Item { Layout.fillWidth: true }
-            AdminButton { text: "新增馆藏"; main_button: true; enabled: !dialog.busy && dialog.load_error === ""; onClicked: dialog.open_form(null) }
+            AdminButton { text: "新增馆藏"; enabled: !dialog.busy && dialog.load_error === ""; onClicked: dialog.open_form(null) }
             AdminButton { text: "刷新"; enabled: !dialog.busy; onClicked: dialog.load_copies() }
         }
         Tips { Layout.fillWidth: true; message: dialog.feedback; success: dialog.success; onDismissed: dialog.feedback = "" }
@@ -185,7 +190,7 @@ AdminDialog {
                             Item { Layout.minimumWidth: copy_table.button_width; Layout.preferredWidth: copy_table.button_width; Layout.maximumWidth: copy_table.button_width; Layout.fillHeight: true
                                 RowLayout { anchors.centerIn: parent; spacing: 6
                                     AdminButton { text: "修改编号"; enabled: !dialog.busy && row.modelData.status !== "retired"; onClicked: dialog.open_form(row.modelData) }
-                                    AdminButton { text: "移除"; red_button: true; enabled: !dialog.busy && row.modelData.status === "available"; onClicked: dialog.remove_copy(row.modelData) }
+                                    AdminButton { text: "移除"; enabled: !dialog.busy && row.modelData.status === "available"; onClicked: dialog.remove_copy(row.modelData) }
                                 }
                             }
                         }
@@ -221,7 +226,7 @@ AdminDialog {
             padding: 12
             background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !dialog.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: dialog.saving ? "保存中…" : "保存"; main_button: true; enabled: !dialog.busy && code_input.text.trim() !== "" && (!dialog.editing || (dialog.now_copy && code_input.text.trim() !== dialog.now_copy.barcode)); onClicked: dialog.submit(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: dialog.saving ? "保存中…" : "保存"; enabled: !dialog.busy && code_input.text.trim() !== "" && (!dialog.editing || (dialog.now_copy && code_input.text.trim() !== dialog.now_copy.barcode)); onClicked: dialog.submit(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
     AdminDialog {
@@ -237,7 +242,7 @@ AdminDialog {
             padding: 12
             background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !dialog.saving; onClicked: remove_box.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: dialog.saving ? "处理中…" : "确认移除"; red_button: true; enabled: !dialog.busy; onClicked: dialog.save_remove(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: dialog.saving ? "处理中…" : "确认移除"; enabled: !dialog.busy; onClicked: dialog.save_remove(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 }

@@ -177,13 +177,11 @@ Page {
                             spacing: 8
                             AdminButton {
                                 text: "编辑书目"
-                                main_button: true
                                 enabled: detail.can_edit && !detail.busy
                                 onClicked: detail.ask_edit()
                             }
                             AdminButton {
                                 text: "管理馆藏"
-                                main_button: true
                                 enabled: detail.can_change && !detail.busy
                                 onClicked: detail.ask_copies()
                             }

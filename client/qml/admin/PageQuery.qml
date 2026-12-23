@@ -15,6 +15,7 @@ Item {
     signal completed(var rows)
     signal failed(string message)
     function error_text(result) {
+        if (result.errorKind === "network") return result.message
         if (result.status === 401) return "登录已失效，请重新登录"
         if (result.status === 403) return "当前账号没有操作权限"
         if (result.status === 404 || result.status === 405) return "服务暂不可用（HTTP " + result.status + "）"

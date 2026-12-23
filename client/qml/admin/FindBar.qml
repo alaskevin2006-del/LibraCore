@@ -15,7 +15,6 @@ BookSearchBar {
     }
     actionButton: AdminButton {
         text: "搜索"
-        main_button: true
         Layout.fillHeight: find_bar.fill_height
     }
 }
