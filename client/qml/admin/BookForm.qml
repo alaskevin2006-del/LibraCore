@@ -85,6 +85,10 @@ AdminDialog {
             error_message = "请填写 ISBN"
             return
         }
+        if (!isbn_input.acceptableInput) {
+            error_message = "ISBN 必须是 10 位或 13 位数字"
+            return
+        }
         const date_text = date_input.text.trim()
         if (date_text !== "") {
             const date = new Date(date_text + "T00:00:00Z")
@@ -169,7 +173,11 @@ AdminDialog {
                     Label {
                         anchors.centerIn: parent
                         visible: cover.status !== Image.Ready
-                        text: cover.status === Image.Error ? "图片无法显示" : "暂无封面"
+                        text: {
+                            if (cover.status === Image.Loading) return "图片加载中..."
+                            if (cover.status === Image.Error) return "图片无法显示"
+                            return "暂无封面"
+                        }
                         color: "#62736b"
                     }
                 }
@@ -203,7 +211,8 @@ AdminDialog {
                 AdminField {
                     id: isbn_input
                     Layout.fillWidth: true
-                    maximumLength: 20
+                    placeholderText: "10 位或 13 位数字"
+                    validator: RegularExpressionValidator { regularExpression: /[0-9]{10}([0-9]{3})?/ }
                     readOnly: editor.saving
                 }
                 Label { text: "出版社" }

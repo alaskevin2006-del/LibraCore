@@ -106,6 +106,8 @@ Page {
             }
             if (!body.title || !body.author) throw new Error(prefix + "书名和作者不能为空")
             if (!body.isbn) throw new Error(prefix + "ISBN 不能为空")
+            if (!/^[0-9]{10}([0-9]{3})?$/.test(body.isbn))
+                throw new Error(prefix + "ISBN 必须是 10 位或 13 位数字")
             if (body.published_on) {
                 const date = new Date(body.published_on + "T00:00:00Z")
                 if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== body.published_on || body.published_on.startsWith("0000"))

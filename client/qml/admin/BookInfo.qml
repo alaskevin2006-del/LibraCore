@@ -116,7 +116,10 @@ Page {
                         }
                         Label {
                             anchors.centerIn: parent
-                            text: "暂无封面"
+                            text: {
+                                if (book_cover.status === Image.Loading) return "图片加载中..."
+                                return "暂无封面"
+                            }
                             color: "#62736b"
                             visible: book_cover.status !== Image.Ready
                         }
