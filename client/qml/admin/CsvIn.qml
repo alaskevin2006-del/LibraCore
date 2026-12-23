@@ -106,6 +106,8 @@ Page {
             }
             if (!body.title || !body.author) throw new Error(prefix + "书名和作者不能为空")
             if (!body.isbn) throw new Error(prefix + "ISBN 不能为空")
+            if (!/^[0-9]{10}([0-9]{3})?$/.test(body.isbn))
+                throw new Error(prefix + "ISBN 必须是 10 位或 13 位数字")
             if (body.published_on) {
                 const date = new Date(body.published_on + "T00:00:00Z")
                 if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== body.published_on || body.published_on.startsWith("0000"))
@@ -187,10 +189,13 @@ Page {
             if (result.code === "DUPLICATE_RESOURCE") detail = "ISBN已存在"
             else if (result.status === 401) detail = "请重新登录"
             else if (result.status === 403) detail = "没有导入权限"
+            else if (result.errorKind === "network") detail = "网络连接异常"
             else if (uncertain) detail = "结果未确认，请核对书目"
             page.set_state(page.next_row, detail)
             page.running = false
             page.message = "导入失败：已导入" + page.imported_count + "种图书，第" + page.rows[page.next_row].number + "行" + detail
+            if (result.errorKind === "network")
+                page.message += "。网络恢复后，请先核对该书是否已导入。"
         }
     }
 
@@ -258,7 +263,7 @@ Page {
             Layout.fillWidth: true
             AdminButton { text: "下载模板"; enabled: !page.running; onClicked: make_box.open() }
             AdminButton { text: "选择文件"; enabled: !page.running; onClicked: open_box.open() }
-            AdminButton { text: "开始导入"; main_button: true; enabled: page.can_import; onClicked: sure_box.open() }
+            AdminButton { text: "开始导入"; enabled: page.can_import; onClicked: sure_box.open() }
         }
         Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: page.message; visible: text !== ""; textFormat: Text.PlainText; color: "#203f36" }
         Flickable {

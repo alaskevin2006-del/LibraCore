@@ -28,7 +28,7 @@ Page {
     property int next_book_page: 1
     property var got_books: [] // 拿到的所有图书数据
     property var now_book: ({})
-    property var book_rows: [] // 处理后的书目数据（show_books 里生成的 rows）
+    property var book_rows: [] // 处理后的书目数据（process_books_data 里生成的 rows）
     property int now_index: -1 // 当前选中在列表中的索引，-1 表示没选中
     // 详情页
     property string detail_message: ""
@@ -36,7 +36,7 @@ Page {
     property bool detail_ready: false
     property bool need_reload: false // 从详情返回列表时是否需要重新加载列表（写操作后置 true）
     property var book_detail: ({}) // 详情接口返回的原始数据（result.body.data）
-    property int old_index: -1 // 从详情返回列表时要定位到的索引（滚动位置），open_detail 时记录，show_books 里用来 positionViewAtIndex
+    property int old_index: -1 // 从详情返回列表时要定位到的索引（滚动位置），open_detail 时记录，process_books_data 里用来 positionViewAtIndex
     readonly property bool can_change_copies:has_book_id && detail_ready && now_book.status === "active"
     readonly property bool can_edit: can_change_copies
     property string load_error: ""
@@ -53,13 +53,59 @@ Page {
     ListModel { id: book_model }
 
     function error_text(result) {
-        if (result.status === 401) return "请重新登录"
-        if (result.status === 403) return "没有权限"
-        if (result.code === "RESOURCE_IN_USE") return "还有副本被借出，不能下架"
-        return result.message || "请求失败" // 意思是如果服务器提供了错误信息，就使用服务器的错误信息；否则使用默认提示
+        if (result.errorKind === "network")
+            return result.message
+        if (result.status === 401)
+            return "登录失效，请重新登录"
+        if (result.status === 403)
+            return "没有操作权限"
+        if (result.status === 404)
+            return "图书不存在，请刷新后重试"
+        if (result.code === "RESOURCE_IN_USE")
+            return "还有馆藏未归还，暂时不能下架"
+        if (result.status === 400 || result.status === 422)
+            return "请检查填写的图书信息"
+        if (result.status === 409)
+            return "图书信息存在冲突，请检查后重试"
+        if (result.status >= 500)
+            return "服务器暂时异常，请稍后重试"
+        return "操作失败，请稍后重试"
     }
 
-    function load_books() {
+    function got_book_page(books, meta) { // 分页回调
+        if (!book_loading) return
+        for (let i = 0; i < books.length; i++)
+            got_books.push(books[i])
+        if (next_book_page < meta.total_pages) {
+            next_book_page++
+            page_timer.start()
+            return
+        }
+        process_books_data(got_books)
+        got_books = []
+        book_loading = false
+    }
+
+    Timer { // 分页定时器，当前回复处理完后，再读取下一批书目。
+        id: page_timer
+        interval: 1
+        onTriggered: book_search.search(page.keyword, page.next_book_page, 100, page.now_kind)
+    }
+
+    BookService {
+        id: book_search
+        onBooksReceived: function(books, meta) {
+            console.log("图书数据：", JSON.stringify(books))
+            console.log("分页数据：", JSON.stringify(meta)) // 终端打印
+            page.got_book_page(books, meta)
+        }
+        onStateChanged: {
+            if (!page.book_loading || book_search.error === "") return
+            page.book_load_fail(book_search.error)
+        }
+    }
+
+    function load_books() { // 图书加载函数
         if (busy) return // 忙碌中不重复加载（防重入）
         next_book_page = 1
         got_books = []
@@ -72,7 +118,7 @@ Page {
         load_error = ""
         book_model.clear()
         book_loading = true // 加载
-        book_search.search(keyword, 1, 100, now_kind) // 发请求
+        book_search.search(keyword, 1, 100, now_kind) // 发请求，book_search 是后面创建的 BookService 对象
     }
 
     function find_books(input) { // 搜索
@@ -90,9 +136,9 @@ Page {
         book_loading = false
     }
 
-    function show_books(books) {
-        let rows = [] //  处理后数据
-        for (let i = 0; i < books.length; i++) {
+    function process_books_data(books) { // 处理数据
+        let rows = [] //  处理后的图书
+        for (let i = 0; i < books.length; i++) { // 遍历服务器返回的每一本书
             const book = books[i]
             let id = book.id
             if (id === null || id === undefined)
@@ -101,7 +147,7 @@ Page {
             rows.push({ id: id, title: book.title, author: book.author,
                         isbn: book.isbn, publisher: book.publisher,
                         category: book.category, published_on: book.published_on,
-                        description: book.description, status: book.status,
+                        description: book.description, status: book.status, // status是状态（正常上架和已下架）
                         cover_url: book.cover_url,
                         published_year: book.published_year,
                         publish_year: book.publish_year,
@@ -132,10 +178,10 @@ Page {
                 category = ""
             book_model.append({ // 往listmodel加一行，用于列表显示
                 book_id: id,
-                book_title: book.title || "暂无",
-                author: book.author || "暂无",
+                book_title: book.title,
+                author: book.author,
                 isbn: String(isbn),
-                category: String(category),
+                category: String(category)||"",
                 total_count: total,
                 left_count: available,
                 book_status: status
@@ -145,25 +191,11 @@ Page {
         if (old_index >= 0) { // 从详情页返回，回到原来滚动到的位置
             let index = Math.min(old_index, book_model.count - 1)
             old_index = -1
-            Qt.callLater(function() {
+            Qt.callLater(function() { // Qt.callLater() 表示将函数推迟到后续事件处理中执行
                 if (index >= 0 && !page.show_detail)
-                    book_list.positionViewAtIndex(index, ListView.Beginning)
+                    book_list.positionViewAtIndex(index, ListView.Beginning) // positionViewAtIndex() 用于将指定索引的记录滚动到可视区域
             })
         }
-    }
-
-    function got_book_page(books, meta) { // 分页回调
-        if (!book_loading) return
-        for (let i = 0; i < books.length; i++)
-            got_books.push(books[i])
-        if (next_book_page < meta.total_pages) {
-            next_book_page++
-            page_timer.start()
-            return
-        }
-        show_books(got_books)
-        got_books = []
-        book_loading = false
     }
 
     function load_detail() {
@@ -183,12 +215,9 @@ Page {
         if (busy || index < 0 || index >= book_rows.length) return
         now_index = index // 记录选中的索引
         old_index = index // 方便回来
-        if (old_index < 0) old_index = index
         now_book = book_rows[index]
-        book_detail = ({})
-        detail_ready = false
-        show_detail = true
-        detail_page.scroll_top()
+        show_detail=true
+        detail_page.scroll_top() // 详情页滚动到顶部
         feedback = ""
         load_detail()
     }
@@ -227,6 +256,10 @@ Page {
 
     function got_image(result) {
         image_request = ""
+        if (result.errorKind === "network") {
+            editor.error_message = "封面上传失败：" + result.message
+            return
+        }
         if (!result.ok || !result.body || !result.body.data || !result.body.data.cover_url) {
             let code = "未收到 HTTP 响应"
             if (result.status > 0) code = "HTTP " + result.status
@@ -236,7 +269,7 @@ Page {
             if (result.body && result.body.detail) reason = result.body.detail
             else if (result.body && result.body.message) reason = result.body.message
             else if (result.ok) reason = "服务器没有返回封面地址"
-            else if (result.errorKind === "network" || result.errorKind === "json") reason = result.message
+            else if (result.errorKind === "json") reason = result.message
             else if (result.status === 401) reason = "请重新登录"
             else if (result.status === 403) reason = "没有上传权限"
             else if (result.status === 404) reason = "找不到封面上传接口"
@@ -285,10 +318,13 @@ Page {
             if (result.code === "DUPLICATE_RESOURCE")
                 message = "该 ISBN 已存在，请核对后再保存"
             if (result.errorKind === "network" || result.status >= 500) {
-                message += "；写入结果未确认，请刷新核对。"
+                if (result.errorKind === "network")
+                    message = "网络连接异常，无法确认操作是否成功。请在网络恢复后刷新图书列表核对。"
+                else
+                    message += "，请刷新图书列表核对。"
                 if (show_detail) {
                     need_reload = true
-                    detail_message = "上次写入结果未确认，请刷新详情。"
+                    detail_message = "无法确认操作是否成功，请刷新详情核对。"
                 }
             }
             if (write_method === "DELETE")
@@ -315,30 +351,14 @@ Page {
         }
     }
 
-    BookService {
-        id: book_search
-        onBooksReceived: function(books, meta) { page.got_book_page(books, meta) }
-        onStateChanged: {
-            if (!page.book_loading || book_search.error === "") return
-            page.book_load_fail(book_search.error)
-        }
-    }
-
-    // 当前回复处理完后，再读取下一批书目。
-    Timer {
-        id: page_timer
-        interval: 1
-        onTriggered: book_search.search(page.keyword, page.next_book_page, 100, page.now_kind)
-    }
-
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
             if (page.image_request !== "" && id === page.image_request)
                 page.got_image(result)
-            else if (!(page.detail_request === "" || id !== page.detail_request))
+            else if (page.detail_request != "" || id === page.detail_request)
                 page.got_detail(result)
-            else if (!(page.write_request === "" || id !== page.write_request))
+            else if (page.write_request != "" || id === page.write_request)
                 page.got_write_result(result)
         }
     }
@@ -392,7 +412,7 @@ Page {
             Layout.fillWidth: true
             spacing: 8
             enabled: !page.busy
-            AdminButton { main_button: true; text: "新增图书"; onClicked: editor.open_book(null) }
+            AdminButton { text: "新增图书"; onClicked: editor.open_book(null) }
             AdminButton { text: "批量导入"; onClicked: page.show_import = true }
             AdminButton { text: "导出图书清单"; onClicked: exporter.open() }
             AdminButton {
@@ -560,7 +580,7 @@ Page {
     BookInfo {
         id: detail_page
         anchors.fill: parent
-        visible: !(!page.show_detail || page.show_import)
+        visible: page.show_detail && !page.show_import
         book: page.now_book
         note: page.detail_message
         feedback: page.feedback
@@ -633,8 +653,7 @@ Page {
         }
     }
 
-    // 下架会保留历史借阅记录。
-    AdminDialog {
+    AdminDialog { // 下架会保留历史借阅记录。
         id: remove_box
         parent: Overlay.overlay
         anchors.centerIn: parent
@@ -642,7 +661,7 @@ Page {
         modal: true
         closePolicy: Popup.NoAutoClose
         title: "确认下架图书"
-        contentItem: ColumnLayout {
+        contentItem: ColumnLayout { // 弹窗内容
             Label {
                 Layout.fillWidth: true
                 visible: !page.has_borrowed
@@ -655,7 +674,6 @@ Page {
                     return "确定下架《" + title + "》吗？\n\n下架后读者将无法搜索或借阅这本书。"
                 }
             }
-            Label { Layout.fillWidth: true; visible: !page.has_borrowed; wrapMode: Text.Wrap; color: "#c45656"; text: "下架后暂时不能重新上架。" }
             Label { Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#b3261e"; text: page.remove_error; visible: text !== "" }
         }
         footer: DialogButtonBox {
