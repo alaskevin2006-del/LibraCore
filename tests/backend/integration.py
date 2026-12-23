@@ -96,6 +96,8 @@ def main():
                 assert response.headers.get_content_type() == 'application/problem+json'
                 assert result['trace_id'] == response.headers['X-Request-ID']
                 assert 'SELECT' not in json.dumps(result) and password not in json.dumps(result)
+            if path == '/api/v1/books/export/all' and response.status == 200:
+                assert response.headers['Content-Disposition'] == 'attachment; filename=books.json'
             contract.validate(path, method, response.status, result)
             return response.status, result
         def login(username, passwd):
@@ -130,6 +132,8 @@ def main():
                        MYSQL_HOST='127.0.0.1', MYSQL_PORT=str(db_port), LIBRA_PORT=str(http_port),
                        LIBRA_PUBLIC_URL=f'http://127.0.0.1:{http_port}', LIBRA_COVER_DIR=str(tmp / 'covers'),
                        LIBRA_BIND='127.0.0.1', LIBRA_LOAN_LIMIT='2', LIBRA_LOAN_DAYS='30')
+            # Never send test data to an AI endpoint inherited from the developer shell.
+            env.update(LIBRA_AI_ENDPOINT='', LIBRA_AI_API_KEY='', LIBRA_AI_MODEL='')
             provision_env = dict(env, LIBRA_ADMIN_USERNAME='test-admin', LIBRA_ADMIN_PASSWORD=admin_password)
             provision = subprocess.run([str(build / 'libracore-admin')], env=provision_env, capture_output=True, timeout=20)
             check('admin provisioned with hashed password', provision.returncode == 0 and sql("SELECT password_hash LIKE 'scrypt-v1$%' FROM libracore_v1.users WHERE username='test-admin'") == '1')
@@ -222,7 +226,8 @@ def main():
             check('archive hides listing but preserves history', request('/api/v1/books?q=' + 'TX-TEST', expected=200)[1]['meta']['total'] == 0 and request(book_path, expected=200)[1]['data']['status'] == 'archived')
             request('/api/v1/readers/' + readers[0]['id'], 'DELETE', token=admin, expected=204)
             request('/api/v1/me', token=reader_a, expected=401)
-            request('/api/v1/auth/login', 'POST', {'username': 'reader-a', 'password': reader_password}, expected=401)
+            # 停用账号登录返回 403，前端据此提示“账号已停用”而非“密码错误”。
+            request('/api/v1/auth/login', 'POST', {'username': 'reader-a', 'password': reader_password}, expected=403)
             request('/api/v1/readers/' + readers[0]['id'], 'PATCH', {'is_active': True}, admin, 200)
             reader_a = login('reader-a', reader_password)
             request(loan_path, token=reader_a, expected=200)
@@ -319,6 +324,18 @@ def main():
                 check('cover bytes and SQL URL survive backend process restart',
                       bool(response.read()) and request('/api/v1/books/' + cover_id, expected=200)[1]['data']['cover_url'] == saved_url)
 
+            from account_recommendations import mock_provider, verify_accounts, verify_recommendations
+            verify_accounts(request, check, login, admin, readers[0]['id'], reader_password)
+            disabled = request('/api/v1/recommendations', 'POST', {'query': 'test'}, admin, 503)[1]
+            check('missing AI settings only disable recommendations', disabled['code'] == 'AI_NOT_CONFIGURED')
+            server.terminate()
+            server.wait(timeout=15)
+            server = None
+            with mock_provider() as endpoint:
+                server = start_server(dict(env, LIBRA_AI_ENDPOINT=endpoint,
+                                           LIBRA_AI_API_KEY='local-test-key', LIBRA_AI_MODEL='test-model'))
+                verify_recommendations(request, check, login, admin, sql)
+
             # Cheap successful request flood at the end proves rate limit without repeated password derivation.
             for _ in range(31):
                 status, _ = request('/api/v1/auth/login', 'POST', {})
@@ -335,7 +352,7 @@ def main():
             server_log.flush()
             log_text = (logs / 'server.log').read_text()
             password_hashes = sql('SELECT password_hash FROM libracore_v1.users').splitlines()
-            check('logs omit credentials and bearer tokens', all(secret not in log_text for secret in [password, admin_password, reader_password, admin, reader_a, reader_b] + password_hashes))
+            check('logs omit credentials and bearer tokens', all(secret not in log_text for secret in [password, admin_password, reader_password, admin, reader_a, reader_b, 'local-test-key', '人工智能入门'] + password_hashes))
         finally:
             for proc in (server, db):
                 if proc and proc.poll() is None:
