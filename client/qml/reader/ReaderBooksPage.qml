@@ -55,6 +55,7 @@ Page {
                     implicitHeight: 1
                     color: "#dce6da"
                 }
+                // 按分类筛选图书
                 ScrollView {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Math.min(categoryColumn.implicitHeight, 260, Math.max(48, readerBooksPage.height - 325))
@@ -92,6 +93,7 @@ Page {
                         }
                     }
                 }
+                // 提示分类加载失败并提供重试
                 Label {
                     visible: categoryApi.error !== ""
                     text: "分类加载失败"
@@ -102,6 +104,7 @@ Page {
                     text: "重试分类"
                     onClicked: { readerBooksPage.categories = []; categoryApi.search("", 1, 100) }
                 }
+                // 输入关键词，回车搜索
                 TextField {
                     id: searchInput
                     Layout.fillWidth: true
@@ -120,6 +123,7 @@ Page {
                     }
                     onAccepted: readerBooksPage.searchBooks(text.trim())
                 }
+                // 提交关键词搜索
                 Button {
                     id: searchButton
                     text: "搜索"
@@ -138,6 +142,7 @@ Page {
                     }
                     onClicked: readerBooksPage.searchBooks(searchInput.text.trim())
                 }
+                // 重置搜索条件
                 Button {
                     id: resetButton
                     text: "←  重置"
@@ -161,6 +166,7 @@ Page {
                         readerBooksPage.searchBooks("")
                     }
                 }
+                // 重新加载图书和分类
                 Button {
                     id: refreshButton
                     enabled: !booksApi.loading && !categoryApi.loading && !nextBatch.running && !categoryNext.running
@@ -189,6 +195,7 @@ Page {
             }
         }
 
+        // 显示图书查询结果
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -200,6 +207,7 @@ Page {
                 anchors.margins: 24
                 spacing: 16
 
+                // 显示当前已加载的图书数量
                 RowLayout {
                     Layout.fillWidth: true
                     Label { text: "图书列表"; font.pixelSize: 27; font.family: "SimSun"; font.bold: true; color: "#203f36" }
@@ -210,11 +218,13 @@ Page {
                         visible: visibleBooks.count > 0 || (!booksApi.loading && booksApi.error.length === 0)
                     }
                 }
+                // 首次加载时显示进度
                 BusyIndicator {
                     Layout.alignment: Qt.AlignHCenter
                     running: booksApi.loading && visibleBooks.count === 0
                     visible: running
                 }
+                // 显示查询错误并允许重试
                 Label {
                     Layout.fillWidth: true
                     visible: booksApi.error.length > 0
@@ -233,6 +243,7 @@ Page {
                     Layout.fillHeight: true
                     visible: visibleBooks.count > 0 || (!booksApi.loading && booksApi.error.length === 0)
                     bookModel: visibleBooks
+                    // 按网格索引取出图书，通知父页面打开详情
                     onBookClicked: function(index) {
                         let book = visibleBooks.get(index)
                         // 复制当前模型项的数据，详情页不依赖列表模型对象的生命周期。
@@ -251,6 +262,7 @@ Page {
     // 分类来自完整馆藏分页，不受当前关键词或分类筛选影响。
     BookService {
         id: categoryApi
+        // 从每页图书中提取分类
         onBooksReceived: function(books, meta) {
             let values = readerBooksPage.categories.slice()
             for (let book of books) {
@@ -265,15 +277,23 @@ Page {
             }
         }
     }
+    // 继续加载下一页分类数据
     Timer {
         id: categoryNext
         property int pageNumber: 1
         interval: 1
         onTriggered: categoryApi.search("", pageNumber, 100)
     }
+    // 保存当前搜索条件和结果模型
     property int nextPage: 1
     property string activeKeyword: ""
     ListModel { id: visibleBooks }
+    // 在查询页叠加助手面板
+    AiAssistant {
+        anchors.fill: parent
+        z: 10
+    }
+    // 接收搜索结果，逐页追加到图书网格
     BookService {
         id: booksApi
         onBooksReceived: function(books, meta) {
@@ -292,14 +312,17 @@ Page {
             }
         }
     }
+    // 延迟到下一轮事件循环加载下一页
     Timer {
         id: nextBatch
         interval: 0
         onTriggered: readerBooksPage.loadBatch()
     }
+    // 按关键词、分类和页码查询图书
     function loadBatch() {
         booksApi.search(activeKeyword, nextPage, 100, activeCategory)
     }
+    // 清空旧结果，从第一页重新搜索
     function searchBooks(keyword) {
         nextBatch.stop()
         activeKeyword = keyword

@@ -1,3 +1,4 @@
+import QtQuick.Controls.Basic as Basic
 import QtQuick          // Rectangle、Item、Text 等基础界面类型
 import QtQuick.Controls // Button、Menu、MenuItem 等交互控件
 import QtQuick.Layouts  // RowLayout 和 Layout 布局属性
@@ -6,6 +7,31 @@ import QtQuick.Layouts  // RowLayout 和 Layout 布局属性
 Rectangle {
     // id 仅用于当前 QML 组件内部引用，不是外部访问用的属性。
     id: navigation
+    component AccountMenu: Basic.Menu {
+        width: 166
+        padding: 6
+        background: Rectangle {
+            color: "#23483e"
+            radius: 10
+            border.color: "#41695a"
+        }
+    }
+    component AccountOption: Basic.MenuItem {
+        id: option
+        implicitHeight: 38
+        leftPadding: 14
+        hoverEnabled: true
+        contentItem: Label {
+            text: option.text
+            color: "#f5faf5"
+            font.pixelSize: 14
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            radius: 6
+            color: option.down ? "#193a30" : option.highlighted || option.hovered ? "#386552" : "transparent"
+        }
+    }
     // 默认期望高度；外部 RowLayout/ColumnLayout 可据此分配空间。
     implicitHeight: 64
     // 管理端和读者端共用书栖导航。
@@ -27,8 +53,9 @@ Rectangle {
     // 是否显示账户操作菜单
     property bool showAccountMenu: true
     property bool logoutOnly: false
+    // 转发页面切换和账户操作
     signal pageRequested(string pageName)
-    // 输出：profile / password / logout，由外层决定如何处理。
+    // 输出：profile / nickname / password / logout，由外层决定如何处理。
     signal accountRequested(string action)
 
     // 第一层横向布局：品牌 → 导航按钮组 → 弹性空白 → 账户菜单。
@@ -98,6 +125,7 @@ Rectangle {
         }
         // 不绘制内容的弹性占位，把账户按钮推到最右侧。
         Item { Layout.fillWidth: true }
+        // 点击用户名打开账户菜单
         Button {
             id: accountButton
             Binding {
@@ -108,33 +136,40 @@ Rectangle {
             visible: navigation.showAccountMenu
             text: navigation.displayName + "  ▾"
             flat: true
-            // popup() 打开菜单；y 属性把菜单放在账户按钮下方。
             onClicked: {
-                if (navigation.logoutOnly) logoutMenu.popup()
-                else accountMenu.popup()
+                const menu = navigation.logoutOnly ? logoutMenu : accountMenu
+                menu.popup(accountButton, accountButton.width - menu.width, accountButton.height + 4)
             }
-            Menu {
+            // 显示仅含退出操作的菜单
+            AccountMenu {
                 id: logoutMenu
-                y: accountButton.height
-                MenuItem {
+                AccountOption {
                     text: "退出登录"
                     onTriggered: navigation.accountRequested("logout")
                 }
             }
-            Menu {
+            // 显示个人资料、昵称、密码和退出选项
+            AccountMenu {
                 id: accountMenu
-                y: accountButton.height
-                MenuItem {
+
+                AccountOption {
                     text: "个人信息"
                     onTriggered: navigation.accountRequested("profile")
                 }
-                MenuItem {
+                AccountOption {
+                    text: "修改昵称"
+                    onTriggered: navigation.accountRequested("nickname")
+                }
+                AccountOption {
                     text: "修改密码"
                     onTriggered: navigation.accountRequested("password")
                 }
                 // 分隔一般账户操作和退出操作。
-                MenuSeparator {}
-                MenuItem {
+                Basic.MenuSeparator {
+                    padding: 5
+                    contentItem: Rectangle { implicitHeight: 1; color: "#547568" }
+                }
+                AccountOption {
                     text: "退出登录"
                     onTriggered: navigation.accountRequested("logout")
                 }

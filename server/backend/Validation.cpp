@@ -1,4 +1,5 @@
 #include "Validation.h"
+#include "Cover.h"
 #include <charconv>
 #include <limits>
 #include <regex>
@@ -69,10 +70,17 @@ void textField(const Json::Value &body, const char *key, size_t min, size_t max,
                       std::string("/") + key);
 }
 void bookFields(const Json::Value &b, bool create) {
-    fields(b, {"isbn", "title", "author", "publisher", "category", "published_on", "description"});
+    fields(b, {"isbn", "title", "author", "publisher", "category", "published_on", "description", "cover_url"});
+    if (b.isMember("cover_url")) {
+        require(create || !b["cover_url"].isNull(), 422, "VALIDATION_FAILED", "Expected an uploaded cover");
+        if (!b["cover_url"].isNull()) {
+            textField(b, "cover_url", 1, 2048, false);
+            validateCoverUrl(b["cover_url"].asString());
+        }
+    }
     textField(b, "title", 1, 255, create);
     textField(b, "author", 1, 255, create);
-    textField(b, "isbn", 1, 20, false, true);
+    textField(b, "isbn", 1, 20, create);
     textField(b, "publisher", 0, 255, false, true);
     textField(b, "category", 0, 100, false, true);
     textField(b, "description", 0, 2000, false, true);

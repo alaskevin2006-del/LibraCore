@@ -12,9 +12,11 @@ services:
     volumes:
       - backend_data:/var/lib/mysql
       - ../database/v1/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - ../database/v1/migrations/002_reader_services.sql:/docker-entrypoint-initdb.d/02-reader-services.sql:ro
+      - ../database/v1/migrations/003_book_covers.sql:/docker-entrypoint-initdb.d/03-book-covers.sql:ro
     networks: [database]
     healthcheck:
-      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u libra_backend libracore_v1 -e "SELECT version FROM schema_version WHERE version=1" >/dev/null 2>&1']
+      test: [CMD-SHELL, 'MYSQL_PWD="$$MYSQL_PASSWORD" mysql -h 127.0.0.1 -u libra_backend libracore_v1 -e "SELECT version FROM schema_version WHERE version=3" >/dev/null 2>&1']
       interval: 5s
       timeout: 5s
       retries: 30
@@ -28,6 +30,8 @@ services:
       MYSQL_DATABASE: libracore_v1
       MYSQL_USER: libra_backend
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set an application database password}
+      LIBRA_PUBLIC_URL: ${LIBRA_PUBLIC_URL:?Set the actual HTTPS origin for cover URLs}
+      LIBRA_COVER_DIR: /var/lib/libracore-covers
       LIBRA_BIND: 0.0.0.0
       LIBRA_LOAN_DAYS: ${LIBRA_LOAN_DAYS:-30}
       LIBRA_LOAN_LIMIT: ${LIBRA_LOAN_LIMIT:-5}
@@ -37,6 +41,8 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+    volumes:
+      - backend_covers:/var/lib/libracore-covers
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -51,4 +57,5 @@ networks:
     internal: true
   api:
 volumes:
+  backend_covers:
   backend_data:

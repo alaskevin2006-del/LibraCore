@@ -1,0 +1,12 @@
+{
+  "remote_main": "a1472971d8a57f48870131820d482273ad67bcbb",
+  "remote_hyq": "041a8fe1d7c1c93a5ea85193a6a62bfa52426cbd",
+  "integration_commit": "10f88a3dac3950affade641179dd734105163a8e",
+  "frontend_matches_remote_main": true,
+  "backend_passed": 48,
+  "qt_version": "6.10.2",
+  "client_build": "passed",
+  "client_offscreen_startup": "7 seconds, alive, captured output empty",
+  "pushed": false,
+  "deployed": false
+}

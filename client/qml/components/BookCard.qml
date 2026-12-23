@@ -27,13 +27,10 @@ Rectangle {
     // 点击与列表拖动由手势系统区分，不用自己计算鼠标位移。
     TapHandler { onTapped: card.clicked() }
 
-    // 除鼠标外，也可以用 Tab 选中，再按回车或空格打开。
-    activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: bookTitle
-    Keys.onReturnPressed: clicked()
-    Keys.onSpacePressed: clicked()
 
+    // 排列图书封面和书名
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 10
@@ -68,6 +65,7 @@ Rectangle {
             }
         }
 
+        // 显示图书名称
         Label {
             Layout.fillWidth: true
             Layout.bottomMargin: 4

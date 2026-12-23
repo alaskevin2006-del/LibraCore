@@ -1,4 +1,6 @@
 #include "HttpApi.h"
+#include "Cover.h"
+#include <drogon/MultiPart.h>
 #include "Logging.h"
 #include "Service.h"
 #include "WorkerPool.h"
@@ -108,12 +110,30 @@ void handle(const drogon::HttpRequestPtr &req, Callback cb, Input in, Policy pol
     try {
         auto db = drogon::app().getDbClient();
         if (in.operation == "ready") {
-            auto result = db->execSqlSync("SELECT version FROM schema_version WHERE version=1");
+            auto result = db->execSqlSync("SELECT version FROM schema_version WHERE version=3");
             require(!result.empty(), 503, "SERVICE_UNAVAILABLE", "Schema version is unavailable");
             Json::Value b;
             b["status"] = "ready";
             cb(drogon::HttpResponse::newHttpJsonResponse(b));
             return;
+        }
+        if (in.operation == "uploadCover") {
+            Input auth = in; auth.operation = "me";
+            auto actor = transact(*db, auth, policy, trace);
+            require(actor.body["data"]["role"] == "admin", 403, "PERMISSION_DENIED", "Administrator required");
+            require(req->getHeader("content-type").find("multipart/form-data") == 0,
+                    415, "UNSUPPORTED_MEDIA_TYPE", "Expected multipart/form-data");
+            drogon::MultiPartParser parser;
+            require(parser.parse(req) == 0 && parser.getFiles().size() == 1 &&
+                    parser.getFiles()[0].getItemName() == "file" && parser.getParameters().empty(),
+                    400, "BAD_REQUEST", "Expected exactly one image in field file");
+            auto bytes = parser.getFiles()[0].fileContent();
+            Json::Value body; body["data"]["cover_url"] = saveCover(bytes);
+            auto response = drogon::HttpResponse::newHttpJsonResponse(body);
+            response->setStatusCode(drogon::k201Created);
+            response->addHeader("X-Request-ID", trace);
+            response->addHeader("Cache-Control", "no-store");
+            audit(trace, "uploadCover_OK"); cb(response); return;
         }
         auto result = transact(*db, in, policy, trace);
         auto response = result.status == 204
@@ -178,7 +198,7 @@ void registerApi(Policy policy) {
         auto dispatch = [pool, limiter, policy, op](const drogon::HttpRequestPtr &req, Callback cb,
                                                     std::string id) {
             try {
-                if (op == "login")
+                if (op == "login" || op == "changePassword")
                     require(limiter->allow(req->peerAddr().toIp()), 429, "RATE_LIMITED",
                             "Too many login attempts");
                 Input in;
@@ -189,7 +209,7 @@ void registerApi(Policy policy) {
                 auto auth = req->getHeader("authorization");
                 if (auth.rfind("Bearer ", 0) == 0)
                     in.token = auth.substr(7);
-                if (req->method() == drogon::Post || req->method() == drogon::Patch) {
+                if (op != "uploadCover" && (req->method() == drogon::Post || req->method() == drogon::Patch)) {
                     if (op != "returnLoan" && op != "logout") {
                         require(req->getHeader("content-type").find("application/json") == 0, 415,
                                 "UNSUPPORTED_MEDIA_TYPE", "Expected application/json");
@@ -222,11 +242,38 @@ void registerApi(Policy policy) {
                 },
                 {method});
     };
+    drogon::app().registerHandler("/media/covers/{1}",
+        [](const drogon::HttpRequestPtr &req, Callback &&cb, std::string name) {
+            try {
+                auto path = coverPath(name);
+                require(std::filesystem::is_regular_file(path), 404, "RESOURCE_NOT_FOUND", "Cover not found");
+                auto response = drogon::HttpResponse::newFileResponse(path.string());
+                response->setContentTypeString(name.substr(name.size()-4) == ".png" ? "image/png" : "image/jpeg");
+                response->addHeader("X-Content-Type-Options", "nosniff");
+                response->addHeader("Cache-Control", "public, max-age=86400");
+                cb(response);
+            } catch (const Problem &e) {
+                problem(cb, e, req->path(), drogon::utils::getUuid());
+            } catch (const std::exception &) {
+                problem(cb, Problem(500, "INTERNAL_ERROR", "Cannot read cover"), req->path(), drogon::utils::getUuid());
+            }
+        }, {drogon::Get});
     using namespace drogon;
+    route("/api/v1/uploads/images", Post, "uploadCover");
     route("/ready", Get, "ready");
     route("/api/v1/auth/login", Post, "login");
     route("/api/v1/auth/logout", Post, "logout");
     route("/api/v1/me", Get, "me");
+    route("/api/v1/me", Patch, "updateMe");
+    route("/api/v1/me/password", Post, "changePassword");
+    route("/api/v1/me/favorites", Get, "listFavorites");
+    route("/api/v1/me/favorites", Post, "addFavorite");
+    route("/api/v1/me/favorites/{1}", Delete, "removeFavorite", true);
+    route("/api/v1/announcements", Get, "listAnnouncements");
+    route("/api/v1/announcements", Post, "createAnnouncement");
+    route("/api/v1/announcements/{1}", Get, "getAnnouncement", true);
+    route("/api/v1/announcements/{1}", Patch, "updateAnnouncement", true);
+    route("/api/v1/announcements/{1}", Delete, "deleteAnnouncement", true);
     route("/api/books", Get, "listBooks");
     route("/api/v1/books", Get, "listBooks");
     route("/api/v1/books", Post, "createBook");

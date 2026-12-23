@@ -52,6 +52,7 @@ qt_add_qml_module(appclient
         qml/components/AnnouncementCard.qml
         qml/components/BorrowConfirmDialog.qml
         qml/reader/ReaderBooksPage.qml
+        qml/reader/AiAssistant.qml
         qml/admin/AdminHome.qml
         qml/admin/AdminStart.qml
         qml/admin/CsvIn.qml

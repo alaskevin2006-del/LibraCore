@@ -14,6 +14,7 @@ class Service {
     Output identity(const Input &in, const Principal &actor);
     Output catalog(const Input &in, const Principal &actor);
     Output circulation(const Input &in, const Principal &actor);
+    Output readerServices(const Input &in, const Principal &actor);
     static void admin(const Principal &p) {
         require(p.role == "admin", 403, "PERMISSION_DENIED", "Administrator role required");
     }

@@ -17,20 +17,26 @@ Output Service::execute(const Input &in) {
     if (in.query.count("q") && in.query.count("keyword"))
         require(query(in, "q") == query(in, "keyword"), 400, "BAD_REQUEST",
                 "q and keyword must agree");
-    static const std::set<std::string> publicOps = {"login", "listBooks", "getBook", "listCopies",
-                                                    "getCopy"};
+    static const std::set<std::string> publicOps = {
+        "login",   "listBooks",         "getBook",        "listCopies",
+        "getCopy", "listAnnouncements", "getAnnouncement"};
     Principal actor;
     if (!publicOps.count(in.operation))
         actor = authenticate(in);
-    static const std::set<std::string> identityOps = {"login",        "me",           "logout",
-                                                      "listReaders",  "createReader", "getReader",
-                                                      "updateReader", "deleteReader"};
+    static const std::set<std::string> identityOps = {
+        "login",     "me",           "logout",       "listReaders", "createReader",
+        "getReader", "updateReader", "deleteReader", "updateMe",    "changePassword"};
+    static const std::set<std::string> readerOps = {
+        "listFavorites",   "addFavorite",        "removeFavorite",     "listAnnouncements",
+        "getAnnouncement", "createAnnouncement", "updateAnnouncement", "deleteAnnouncement"};
     static const std::set<std::string> loanOps = {"listLoans", "myLoans", "createLoan", "getLoan",
                                                   "returnLoan"};
     if (identityOps.count(in.operation))
         return identity(in, actor);
     if (loanOps.count(in.operation))
         return circulation(in, actor);
+    if (readerOps.count(in.operation))
+        return readerServices(in, actor);
     return catalog(in, actor);
 }
 } // namespace libra::backend

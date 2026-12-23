@@ -29,6 +29,13 @@ int main() {
   Json::Value b;
   b["title"] = "书";
   b["author"] = "作者";
+  rejects([&] { bookFields(b, true); });
+  bookFields(b, false);
+  b["isbn"] = Json::nullValue;
+  rejects([&] { bookFields(b, false); });
+  b["isbn"] = "   ";
+  rejects([&] { bookFields(b, true); });
+  b["isbn"] = "TEST-01";
   b["published_on"] = "2024-02-29";
   bookFields(b, true);
   b["published_on"] = "2023-02-29";

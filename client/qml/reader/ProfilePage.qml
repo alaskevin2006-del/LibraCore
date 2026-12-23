@@ -7,6 +7,7 @@ Page {
     id: root
     property var user: ({})
     property bool previewMode: false
+    // 请求返回上一页
     signal backRequested()
     background: Rectangle { color: "#f6f8f3" }
 
@@ -15,6 +16,7 @@ Page {
         anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(800, parent.width - 40)
         spacing: 20
+        // 返回读者主页面
         Button { text: "← 返回"; flat: true; onClicked: root.backRequested() }
         Rectangle {
             Layout.fillWidth: true
@@ -29,6 +31,7 @@ Page {
                 anchors.margins: 24
                 spacing: 20
                 Label { text: "个人信息"; font.pixelSize: 23; font.family: "SimSun"; font.bold: true; color: "#203f36" }
+                // 逐行显示当前用户的个人资料
                 Repeater {
                     model: [
                         { title: "账号", value: root.user.username || "暂无" },
