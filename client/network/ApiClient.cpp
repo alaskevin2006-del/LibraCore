@@ -10,12 +10,14 @@
 #include <QTimer>
 #include <QUuid>
 
+// 获取全局共享的网络客户端
 ApiClient &ApiClient::instance()
 {
     static auto *client = new ApiClient(QCoreApplication::instance());
     return *client;
 }
 
+// 校验并保存登录令牌
 bool ApiClient::setAccessToken(const QString &token)
 {
     static const QRegularExpression bearerToken(QStringLiteral("\\A[A-Za-z0-9._~+/-]+=*\\z"));
@@ -25,11 +27,13 @@ bool ApiClient::setAccessToken(const QString &token)
     return true;
 }
 
+// 清除登录令牌
 void ApiClient::clearAccessToken()
 {
     accessToken.clear();
 }
 
+// 构建请求地址和查询参数
 QNetworkReply *ApiClient::send(const QByteArray &method, const QString &path,
                                const QVariantMap &query, const QJsonDocument &body,
                                bool requiresAuth, QHttpMultiPart *image)
@@ -55,6 +59,7 @@ QNetworkReply *ApiClient::send(const QByteArray &method, const QString &path,
     request.setRawHeader("Accept", "application/json, application/problem+json");
     request.setTransferTimeout(15000);
     request.setAttribute(QNetworkRequest::AutoDeleteReplyOnFinishAttribute, true);
+    // 按接口要求设置请求头
     if (requiresAuth || method != "GET")
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     if (requiresAuth && !accessToken.isEmpty())
@@ -67,6 +72,7 @@ QNetworkReply *ApiClient::send(const QByteArray &method, const QString &path,
     if (!payload.isEmpty())
         request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 
+    // 按请求方法发送网络请求
     if (method == "GET" && body.isNull())
         return manager.get(request);
     if (method == "POST")
@@ -80,6 +86,7 @@ QNetworkReply *ApiClient::send(const QByteArray &method, const QString &path,
     return nullptr;
 }
 
+// 读取响应并解析服务器返回的内容
 ApiClient::Response ApiClient::readResponse(QNetworkReply &reply)
 {
     Response response;
@@ -89,6 +96,7 @@ ApiClient::Response ApiClient::readResponse(QNetworkReply &reply)
     if (!bytes.isEmpty())
         response.json = QJsonDocument::fromJson(bytes, &parseError);
 
+    // 区分接口错误、网络错误和响应格式错误
     if (response.status >= 300) {
         response.errorKind = "http";
         response.code = response.json.object().value("code").toString();
@@ -106,6 +114,7 @@ ApiClient::Response ApiClient::readResponse(QNetworkReply &reply)
     return response;
 }
 
+// 将响应转换为QML可读取的字段
 QVariantMap ApiClient::Response::toVariantMap() const
 {
     return {
@@ -118,6 +127,7 @@ QVariantMap ApiClient::Response::toVariantMap() const
     };
 }
 
+// 准备图片上传请求
 QString ApiClient::upload_image(const QUrl &file_url)
 {
     auto *image = new QHttpMultiPart(QHttpMultiPart::FormDataType);
@@ -150,6 +160,7 @@ QString ApiClient::upload_image(const QUrl &file_url)
     return id;
 }
 
+// 为本次请求分配编号并提交数据
 QString ApiClient::request(const QString &method, const QString &path, const QVariantMap &query,
                             const QVariant &body, bool requiresAuth)
 {
@@ -158,11 +169,13 @@ QString ApiClient::request(const QString &method, const QString &path, const QVa
     auto *reply = !body.isNull() && json.isNull()
         ? nullptr
         : send(method.toLatin1(), path, query, json, requiresAuth);
+    // 请求完成后发送编号和结果
     if (reply) {
         connect(reply, &QNetworkReply::finished, this, [this, id, reply] {
             emit requestFinished(id, readResponse(*reply).toVariantMap());
         });
     } else {
+        // 异步通知调用方请求创建失败
         QTimer::singleShot(0, this, [this, id] {
             Response response;
             response.errorKind = "request";

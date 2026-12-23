@@ -53,6 +53,7 @@ Rectangle {
     // 是否显示账户操作菜单
     property bool showAccountMenu: true
     property bool logoutOnly: false
+    // 转发页面切换和账户操作
     signal pageRequested(string pageName)
     // 输出：profile / nickname / password / logout，由外层决定如何处理。
     signal accountRequested(string action)
@@ -124,6 +125,7 @@ Rectangle {
         }
         // 不绘制内容的弹性占位，把账户按钮推到最右侧。
         Item { Layout.fillWidth: true }
+        // 点击用户名打开账户菜单
         Button {
             id: accountButton
             Binding {
@@ -138,6 +140,7 @@ Rectangle {
                 const menu = navigation.logoutOnly ? logoutMenu : accountMenu
                 menu.popup(accountButton, accountButton.width - menu.width, accountButton.height + 4)
             }
+            // 显示仅含退出操作的菜单
             AccountMenu {
                 id: logoutMenu
                 AccountOption {
@@ -145,6 +148,7 @@ Rectangle {
                     onTriggered: navigation.accountRequested("logout")
                 }
             }
+            // 显示个人资料、昵称、密码和退出选项
             AccountMenu {
                 id: accountMenu
 

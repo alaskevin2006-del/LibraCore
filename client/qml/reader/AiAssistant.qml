@@ -2,32 +2,51 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import LibraCore.Network 1.0
 
 Item {
     id: root
 
     readonly property color green: "#245044"
+    // 保存聊天消息
     ListModel { id: messages }
 
-    // 仅用于预览等待状态和回复气泡。
-    Timer {
-        id: previewTimer
-        interval: 1200
-        onTriggered: messages.append({
-            mine: false,
-            content: "这是示例回复，AI 对话功能尚未接入。"
-        })
+    property string requestId: ""
+    readonly property bool waiting: requestId !== ""
+
+    Connections {
+        target: ApiClient
+        function onRequestFinished(id, result) {
+            if (!root.waiting || id !== root.requestId) return
+            root.requestId = ""
+            const data = result.body && result.body.data
+            const reply = data && data.reply
+            if (result.ok && typeof reply === "string" && reply.trim()) {
+                messages.append({ mine: false, content: reply.trim() })
+                return
+            }
+            const errors = {
+                401: "登录已失效，请重新登录。",
+                404: "服务器尚未提供 AI 对话接口。",
+                429: "提问过于频繁，请稍后再试。",
+                504: "小栖回复超时，请重试。"
+            }
+            if (!input.text) input.text = messages.get(messages.count - 1).content
+            messages.append({ mine: false, content: errors[result.status]
+                || (result.ok ? "回复格式异常，请重试。" : "小栖暂时无法回复，请稍后再试。") })
+        }
     }
 
     function send() {
         const question = input.text.trim()
-        if (!question || previewTimer.running) return
+        if (!question || waiting) return
         messages.append({ mine: true, content: question })
         input.clear()
         input.forceActiveFocus()
-        previewTimer.start()
+        requestId = ApiClient.request("POST", "/api/v1/ai/chat", {}, { message: question }, true)
     }
 
+    // 展开或收起助手面板
     Button {
         id: launcher
         anchors.right: parent.right
@@ -45,6 +64,7 @@ Item {
         onClicked: panel.visible = !panel.visible
     }
 
+    // 显示助手对话窗口
     Rectangle {
         id: panel
         visible: false
@@ -63,6 +83,7 @@ Item {
             anchors.fill: parent
             anchors.margins: 14
             spacing: 10
+            // 显示助手标题和窗口操作
             RowLayout {
                 Label { text: "🦉"; font.pixelSize: 26 }
                 Label {
@@ -77,13 +98,14 @@ Item {
                     Accessible.name: "最小化"
                     onClicked: panel.visible = false
                 }
+                // 清空会话并停止等待回复
                 ToolButton {
                     text: "×"
                     Accessible.name: "关闭并清空对话"
                     ToolTip.visible: hovered
                     ToolTip.text: "关闭并清空对话"
                     onClicked: {
-                        previewTimer.stop()
+                        root.requestId = ""
                         messages.clear()
                         input.clear()
                         panel.visible = false
@@ -97,6 +119,7 @@ Item {
                 wrapMode: Text.Wrap
                 text: "你好，我是小栖！今天想读点什么？"
             }
+            // 展示聊天记录
             ListView {
                 id: chat
                 Layout.fillWidth: true
@@ -104,6 +127,7 @@ Item {
                 clip: true
                 spacing: 10
                 model: messages
+                // 收到新消息后滚动到底部
                 onContentHeightChanged: Qt.callLater(chat.positionViewAtEnd)
                 delegate: Item {
                     id: row
@@ -131,8 +155,9 @@ Item {
                     }
                 }
             }
+            // 显示等待回复的状态
             RowLayout {
-                visible: previewTimer.running
+                visible: root.waiting
                 BusyIndicator {
                     Layout.preferredWidth: 24
                     Layout.preferredHeight: 24
@@ -140,6 +165,7 @@ Item {
                 }
                 Label { text: "小栖正在思考…"; color: root.green }
             }
+            // 输入消息，回车或点击发送
             RowLayout {
                 TextField {
                     id: input
@@ -151,7 +177,7 @@ Item {
                 }
                 Button {
                     text: "发送"
-                    enabled: !previewTimer.running && input.text.trim().length > 0
+                    enabled: !root.waiting && input.text.trim().length > 0
                     onClicked: root.send()
                 }
             }

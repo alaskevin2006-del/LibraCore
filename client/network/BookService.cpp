@@ -4,11 +4,13 @@
 #include <QJsonObject>
 #include <cmath>
 
+// 销毁服务前取消未完成的搜索
 BookService::~BookService()
 {
     cancelSearch();
 }
 
+// 取消上一次搜索
 void BookService::cancelSearch()
 {
     if (active) {
@@ -18,6 +20,7 @@ void BookService::cancelSearch()
     }
 }
 
+// 组装图书查询参数并发送请求
 void BookService::search(const QString &keyword, int page, int pageSize, const QString &category)
 {
     cancelSearch();
@@ -29,6 +32,7 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
         {"page_size", qBound(1, pageSize, 100)}
     });
     busy = reply != nullptr;
+    // 处理请求创建失败
     if (!reply) {
         message = tr("请求失败：服务地址无效");
         emit stateChanged();
@@ -36,6 +40,7 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
     }
 
     active = reply;
+    // 接收当前搜索结果，忽略过期响应
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         if (active != reply) return;
         active = nullptr;
@@ -50,6 +55,7 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
             QVariantList books;
             const auto meta = root.value("meta").toObject();
             bool valid = true;
+            // 校验分页字段
             for (const auto &key : {"page", "page_size", "total", "total_pages"}) {
                 const auto v = meta.value(key);
                 const double n = v.toDouble(-1);
@@ -57,6 +63,7 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
             }
             valid = valid && meta.value("page").toInt() >= 1
                     && meta.value("page_size").toInt() >= 1 && meta.value("page_size").toInt() <= 100;
+            // 校验图书字段并转换为界面模型数据
             for (const auto &value : root.value("data").toArray()) {
                 auto book = value.toObject();
                 if (!value.isObject() || !book.value("title").isString()
@@ -72,6 +79,7 @@ void BookService::search(const QString &keyword, int page, int pageSize, const Q
                 row.insert("isbn", book.value("isbn").toString());
                 books.append(row);
             }
+            // 将有效的图书和分页信息发送给页面
             if (valid) emit booksReceived(books, meta.toVariantMap());
             else message = tr("服务器图书或分页字段格式错误");
         }

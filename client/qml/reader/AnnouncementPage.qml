@@ -40,6 +40,7 @@ Page {
                 width: Math.max(0, Math.min(1000, parent.width - 48))
                 spacing: 16
 
+                // 返回上一页
                 Button {
                     text: "← 返回首页"
                     flat: true
@@ -63,6 +64,7 @@ Page {
                         anchors.rightMargin: 32
                         spacing: 20
 
+                        // 显示公告标题和发布时间
                         Label {
                             Layout.fillWidth: true
                             text: announcementPage.title
@@ -91,6 +93,7 @@ Page {
                             color: "#dce6da"
                         }
 
+                        // 显示公告正文
                         Label {
                             Layout.fillWidth: true
                             // 当前按纯文本展示，换行使用 \n；不自动解析 HTML 标签。

@@ -6,11 +6,13 @@ import "../components"
 // 独立详情页：接收外层传入的图书数据，只显示信息和发出返回信号。
 Page {
     id: detailPage
+    // 接收图书资料和借阅状态
     property var book: ({})
     property bool borrowed: false
     property bool borrowing: false
     property string message: ""
     property bool previewMode: false
+    // 通知父页面提交借阅申请
     signal borrowRequested(var book)
     property var favoriteStore: null
     property string returnLabel: "图书大厅"
@@ -18,12 +20,15 @@ Page {
     background: Rectangle { color: "#f6f8f3" }
 
     function showBorrowSuccess() {
+        // 显示借阅成功提示
         notice.show("借阅成功", true)
     }
 
     footer: BottomNotice { id: notice }
 
+    // 显示借阅过程中的提示消息
     onMessageChanged: if (message) notice.show(message)
+    // 监听收藏变更和刷新错误
     Connections {
         target: detailPage.favoriteStore
         function onFavoriteChanged(bookId, added) {
@@ -57,6 +62,7 @@ Page {
             y: 24
             spacing: 20
 
+            // 返回上一页
             Button {
                 text: "← 返回" + detailPage.returnLabel
                 flat: true
@@ -77,6 +83,7 @@ Page {
                     anchors.margins: 24
                     spacing: 32
 
+                    // 展示封面和缺图占位内容
                     Rectangle {
                         Layout.preferredWidth: 200
                         Layout.preferredHeight: 280
@@ -101,6 +108,7 @@ Page {
                         }
                     }
 
+                    // 展示书名、作者和出版信息
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 16
@@ -121,6 +129,7 @@ Page {
                         Label { text: "出版信息：" + detailPage.field(detailPage.book.published_on || detailPage.book.publish_date || detailPage.book.publish_year); Layout.fillWidth: true; wrapMode: Text.Wrap }
                         Label { text: "馆藏总量：" + detailPage.field(detailPage.book.total_copies) + "    可借数量：" + detailPage.field(detailPage.book.available_copies); Layout.fillWidth: true; wrapMode: Text.Wrap; color: "#305e4d" }
                         RowLayout {
+                            // 根据借阅状态控制按钮并打开确认弹窗
                             Button {
                                 id: borrowButton
                                 text: detailPage.borrowing ? "正在借阅…" : detailPage.borrowed ? "已借阅" : "借阅"
@@ -155,6 +164,7 @@ Page {
                                         borrowDialog.open()
                                 }
                             }
+                            // 切换收藏状态
                             Button {
                                 id: favoriteButton
                                 readonly property bool collected: detailPage.favoriteStore !== null && detailPage.favoriteStore.contains(detailPage.book)
@@ -188,6 +198,7 @@ Page {
                 }
             }
 
+            // 展示图书简介
             Rectangle {
                 Layout.fillWidth: true
                 implicitHeight: descriptionContent.implicitHeight + 48
@@ -213,6 +224,7 @@ Page {
             }
         }
     }
+    // 确认借阅后把图书信息传给父页面
     BorrowConfirmDialog {
         id: borrowDialog
         book: detailPage.book

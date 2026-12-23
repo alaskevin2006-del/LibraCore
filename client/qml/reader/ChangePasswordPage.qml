@@ -6,8 +6,10 @@ import "../components"
 
 Page {
     id: root
+    // 切换昵称和密码两种编辑模式
     property bool nicknameMode: false
     property string initialNickname: ""
+    // 通知父页面昵称已保存
     signal nicknameSaved(string name)
     objectName: nicknameMode ? "nicknamePage" : "passwordPage"
     property bool previewMode: false
@@ -18,6 +20,7 @@ Page {
     background: Rectangle { color: "#f6f8f3" }
     footer: BottomNotice { id: notice }
 
+    // 校验表单并按编辑模式提交
     function submit() {
         if (saving) return
         if (nicknameMode) {
@@ -26,9 +29,11 @@ Page {
             if (!name || Array.from(name).length > 100)
                 return notice.show("昵称需为 1 至 100 个字符")
             notice.show("")
+            // 提交新昵称
             requestId = ApiClient.request("PATCH", "/api/v1/me", {}, { display_name: name }, true)
             return
         }
+        // 校验原密码、新密码和确认密码
         if (previewMode) return notice.show("预览模式下无法修改密码")
         if (!current.text.trim() || Array.from(current.text).length > 256)
             return notice.show("请输入有效的当前密码")
@@ -40,12 +45,14 @@ Page {
         if (confirmation.text !== nextPassword.text)
             return notice.show("两次输入的新密码不一致")
         notice.show("")
+        // 提交密码修改请求
         requestId = ApiClient.request("POST", "/api/v1/me/password", {}, {
             current_password: current.text,
             new_password: nextPassword.text
         }, true)
     }
 
+    // 接收保存结果，分别通知昵称更新或密码修改成功
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
@@ -75,6 +82,7 @@ Page {
         }
     }
 
+    // 统一账户输入框样式
     component AccountField: TextField {
         Layout.fillWidth: true
         Layout.preferredHeight: 42
@@ -101,6 +109,7 @@ Page {
             x: (scroll.availableWidth - width) / 2
             spacing: 12
             enabled: !root.saving
+            // 返回上一级页面
             Button { text: "← 返回"; flat: true; onClicked: root.backRequested() }
             Rectangle {
                 Layout.fillWidth: true
@@ -114,6 +123,7 @@ Page {
                     spacing: 16
                     Label { text: root.nicknameMode ? "修改昵称" : "修改密码"; font.pixelSize: 23; font.bold: true; color: "#203f36" }
                     Label { visible: !root.nicknameMode; text: "修改成功后，所有设备都需使用新密码重新登录。"; color: "#50685e" }
+                    // 编辑昵称
                     RowLayout {
                         visible: root.nicknameMode
                         Layout.fillWidth: true
@@ -127,6 +137,7 @@ Page {
                             onAccepted: root.submit()
                         }
                     }
+                    // 输入原密码并确认新密码
                     GridLayout {
                         visible: !root.nicknameMode
                         Layout.fillWidth: true
@@ -140,6 +151,7 @@ Page {
                         Label { text: "确认新密码"; color: "#203f36" }
                         AccountField { id: confirmation; placeholderText: "请再次输入新密码"; onAccepted: root.submit() }
                     }
+                    // 保存当前表单
                     Button {
                         Layout.fillWidth: true
                         Layout.preferredHeight: 42
