@@ -46,7 +46,7 @@ Item {
                 // 格子四周各留 10，卡片之间就有 20 的间隔。
                 anchors.margins: 10
                 bookTitle: bookItem.bookTitle
-                coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][bookItem.index % 4]
+                coverColor: ["#e2ede1", "#f6ead3", "#e1edee", "#f4e5dc"][Math.max(0, bookItem.index) % 4]
 
                 coverSource: /^https:\/\//i.test(bookItem.cover_url) ? bookItem.cover_url : ""
 

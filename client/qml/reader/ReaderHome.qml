@@ -192,6 +192,8 @@ Page {
     Component.onCompleted: loadLoans()
     signal logoutRequested()
     signal passwordChanged()
+    signal nicknameSaved(string name)
+
     // 当前已打开的主页面标识，传给导航栏以显示选中状态。
     // 默认 home 对应平台首页；它只是字符串，不会自己切换页面。
     property string currentPage: "home"
@@ -375,7 +377,7 @@ Page {
             // 接收导航组件的 pageRequested 信号，再把标识交给 openPage。
             // 例如点击“图书大厅”：pageName 的值就是 "books"。
             onPageRequested: function(pageName) { readerHome.openPage(pageName) }
-            // 接收头像菜单操作：profile / password / logout。
+            // 接收头像菜单操作。
             enabled: !(readerStack.currentItem instanceof ChangePasswordPage && readerStack.currentItem.saving)
             onAccountRequested: function(action) {
                 if (action === "logout") {
@@ -387,8 +389,15 @@ Page {
                         readerStack.push(profileComponent)
                     return
                 }
-                if (action === "password" && !readerStack.busy && !(readerStack.currentItem instanceof ChangePasswordPage))
-                    readerStack.push(passwordComponent)
+                if ((action === "nickname" || action === "password") && !readerStack.busy) {
+                    const editNickname = action === "nickname"
+                    if (readerStack.currentItem instanceof ChangePasswordPage
+                            && readerStack.currentItem.nicknameMode === editNickname) return
+                    readerStack.push(accountEditComponent, {
+                        nicknameMode: editNickname,
+                        initialNickname: editNickname ? readerHome.displayName : ""
+                    })
+                }
             }
         }
         // 页面容器：可以把它理解成一叠页面，只展示最上面的一页。
@@ -407,10 +416,14 @@ Page {
     }
     // Component 是可供创建页面的模板，不会仅因声明就显示。
     Component {
-        id: passwordComponent
+        id: accountEditComponent
         ChangePasswordPage {
             previewMode: readerHome.previewMode
             onBackRequested: readerStack.pop()
+            onNicknameSaved: function(name) {
+                readerHome.nicknameSaved(name)
+                readerStack.pop()
+            }
             onPasswordChanged: readerHome.passwordChanged()
         }
     }

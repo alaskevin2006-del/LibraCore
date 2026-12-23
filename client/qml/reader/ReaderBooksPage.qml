@@ -274,6 +274,10 @@ Page {
     property int nextPage: 1
     property string activeKeyword: ""
     ListModel { id: visibleBooks }
+    AiAssistant {
+        anchors.fill: parent
+        z: 10
+    }
     BookService {
         id: booksApi
         onBooksReceived: function(books, meta) {
