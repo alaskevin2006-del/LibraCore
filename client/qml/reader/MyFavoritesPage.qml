@@ -12,8 +12,9 @@ Page {
     readonly property var books: favoriteStore ? favoriteStore.books : []
     // 按关键词筛选收藏
     readonly property var filteredBooks: books.filter(function(book) {
-        let query = keyword.trim().toLowerCase()
-        return String(book.title || "").toLowerCase().includes(query)
+        const query = keyword.trim().toLowerCase()
+        return [book.title || book.bookTitle, book.author, book.isbn].some(
+            value => String(value || "").toLowerCase().includes(query))
     })
 
     // 网格支持垂直滚动，直接展示全部筛选结果。
@@ -80,7 +81,7 @@ Page {
                         id: searchInput
                         Layout.preferredWidth: Math.min(300, root.width * 0.5)
                         Layout.preferredHeight: 34
-                        placeholderText: "输入书名，寻找下一本好书"
+                        placeholderText: "输入书名、作者或 ISBN"
                         font.pixelSize: 12
                         color: "#203f36"
                         placeholderTextColor: "#62736b"

@@ -10,8 +10,6 @@ Page {
     property var book: ({})
     property bool borrowed: false
     property bool borrowing: false
-    property string message: ""
-    property bool previewMode: false
     // 通知父页面提交借阅申请
     signal borrowRequested(var book)
     property var favoriteStore: null
@@ -24,10 +22,10 @@ Page {
         notice.show("借阅成功", true)
     }
 
-    footer: BottomNotice { id: notice }
+    footer: BottomNotice { id: notice; autoDismiss: true }
 
     // 显示借阅过程中的提示消息
-    onMessageChanged: if (message) notice.show(message)
+    function showBorrowError(message) { notice.show(message) }
     // 监听收藏变更和刷新错误
     Connections {
         target: detailPage.favoriteStore
@@ -228,7 +226,6 @@ Page {
     BorrowConfirmDialog {
         id: borrowDialog
         book: detailPage.book
-        previewMode: detailPage.previewMode
         submitting: detailPage.borrowing
         onAccepted: detailPage.borrowRequested(detailPage.book)
     }

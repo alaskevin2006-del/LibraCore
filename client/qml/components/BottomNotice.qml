@@ -2,6 +2,7 @@ import QtQuick
 import "../admin" as Admin
 
 Item {
+    property alias autoDismiss: notice.autoDismiss
     implicitHeight: notice.visible ? notice.implicitHeight + 32 : 0
 
     // 更新操作提示和成功状态
