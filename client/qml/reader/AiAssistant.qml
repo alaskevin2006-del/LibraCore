@@ -127,8 +127,14 @@ Item {
                 clip: true
                 spacing: 10
                 model: messages
-                // 收到新消息后滚动到底部
-                onContentHeightChanged: Qt.callLater(chat.positionViewAtEnd)
+                // 长消息滚动时列表会重新估算高度，仅在消息新增时定位。
+                onCountChanged: Qt.callLater(function() {
+                    if (chat.count > 0)
+                        chat.positionViewAtIndex(chat.count - 1, ListView.Contain)
+                })
+                ScrollBar.vertical: ScrollBar {
+                    policy: ScrollBar.AsNeeded
+                }
                 delegate: Item {
                     id: row
                     required property bool mine

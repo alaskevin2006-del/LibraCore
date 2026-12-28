@@ -6,7 +6,6 @@ import QtQuick.Layouts
 Page {
     id: root
     property var user: ({})
-    property bool previewMode: false
     // 请求返回上一页
     signal backRequested()
     background: Rectangle { color: "#f6f8f3" }

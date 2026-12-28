@@ -12,7 +12,6 @@ Page {
     // 通知父页面昵称已保存
     signal nicknameSaved(string name)
     objectName: nicknameMode ? "nicknamePage" : "passwordPage"
-    property bool previewMode: false
     property string requestId: ""
     readonly property bool saving: requestId !== ""
     signal backRequested()
@@ -24,7 +23,6 @@ Page {
     function submit() {
         if (saving) return
         if (nicknameMode) {
-            if (previewMode) return notice.show("预览模式下无法修改昵称")
             const name = nickname.text.trim()
             if (!name || Array.from(name).length > 100)
                 return notice.show("昵称需为 1 至 100 个字符")
@@ -34,7 +32,6 @@ Page {
             return
         }
         // 校验原密码、新密码和确认密码
-        if (previewMode) return notice.show("预览模式下无法修改密码")
         if (!current.text.trim() || Array.from(current.text).length > 256)
             return notice.show("请输入有效的当前密码")
         const length = Array.from(nextPassword.text).length

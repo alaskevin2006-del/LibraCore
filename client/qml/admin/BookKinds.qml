@@ -33,17 +33,9 @@ Item {
         onBooksReceived: function(books, meta) {
             if (!catalog.loading)
                 return
-            if (meta.page !== catalog.next_page) {
-                catalog.fail("书目分页不完整")
-                return
-            }
             if (catalog.next_page === 1) {
                 catalog.need_total = meta.total
-            } else if (meta.total !== catalog.need_total) {
-                catalog.fail("读取期间书目列表发生变化")
-                return
             }
-
             for (const book of books) {
                 const name = typeof book.category === "string" ? book.category.trim() : ""
                 if (name !== "")

@@ -116,7 +116,10 @@ Page {
                         }
                         Label {
                             anchors.centerIn: parent
-                            text: "暂无封面"
+                            text: {
+                                if (book_cover.status === Image.Loading) return "图片加载中..."
+                                return "暂无封面"
+                            }
                             color: "#62736b"
                             visible: book_cover.status !== Image.Ready
                         }
@@ -174,13 +177,11 @@ Page {
                             spacing: 8
                             AdminButton {
                                 text: "编辑书目"
-                                main_button: true
                                 enabled: detail.can_edit && !detail.busy
                                 onClicked: detail.ask_edit()
                             }
                             AdminButton {
                                 text: "管理馆藏"
-                                main_button: true
                                 enabled: detail.can_change && !detail.busy
                                 onClicked: detail.ask_copies()
                             }

@@ -6,7 +6,6 @@ Dialog {
     id: root
     // 接收待借图书和提交状态
     property var book: ({})
-    property bool previewMode: false
     property bool submitting: false
     title: "确认借阅"
     modal: true
@@ -26,7 +25,7 @@ Dialog {
         Button { text: "取消"; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
         Button {
             id: confirmButton
-            text: root.previewMode ? "确认模拟借阅" : "确认借阅"
+            text: "确认借阅"
             enabled: !root.submitting && Number(root.book.available_copies) > 0
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
             contentItem: Text { text: confirmButton.text; color: "#fffefa"; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }

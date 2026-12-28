@@ -18,6 +18,7 @@ Page {
     property bool success: false
     property string save_request: ""
     property string save_way: ""
+    property bool password_reset: false
     property string keyword: ""
     property bool ready: false
     readonly property bool loading: reader_query.loading
@@ -50,6 +51,7 @@ Page {
     function open_form(row) {
         if (busy || !ready) return
         now_reader = row; editing = row !== null; form_error = ""
+        password_reset = false
         username_input.text = editing ? row.username : ""
         name_input.text = editing ? row.display_name : ""
         email_input.text = editing ? row.email || "" : ""
@@ -99,6 +101,27 @@ Page {
             email: email || null
         })
     }
+    function reset_password() {
+        if (busy) return
+        let password = new_password_input.text
+        if (password.trim() === "") {
+            reset_box.error_message = "请输入新密码"
+            return
+        }
+        if (password.length < 8) {
+            reset_box.error_message = "密码至少 8 个字符"
+            return
+        }
+        if (password !== confirm_password_input.text) {
+            reset_box.error_message = "两次输入的密码不一致"
+            return
+        }
+        reset_box.error_message = ""
+        save_way = "reset"
+        let path = "/api/v1/readers/" + now_reader.id + "/password/reset"
+        save_request = ApiClient.request("POST", path, {}, { new_password: password }, true)
+    }
+
     function open_status(row) {
         if (busy || !ready) return
         now_reader = row
@@ -118,11 +141,26 @@ Page {
         function onRequestFinished(id, result) {
             if (page.save_request === "" || id !== page.save_request) return
             page.save_request = ""
+            if (page.save_way === "reset") {
+                if (result.ok && result.status === 204) {
+                    reset_box.close()
+                    page.password_reset = true
+                } else if (result.errorKind === "network") {
+                    reset_box.error_message = "网络连接异常，无法确认密码是否已重置。请在网络恢复后重试。"
+                } else {
+                    reset_box.error_message = reader_query.error_text(result)
+                }
+                return
+            }
             let expected = page.save_way === "POST" ? 201 : page.save_way === "DELETE" ? 204 : 200
             if (!result.ok || result.status !== expected) {
                 page.form_error = result.code === "RESOURCE_IN_USE" ? "该读者还有未归还图书，请先办理归还" : result.code === "DUPLICATE_RESOURCE" ? "账号已存在" : reader_query.error_text(result)
                 if (result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)) {
-                    editor.close(); status_box.close(); page.success = false; page.feedback = "操作结果未确认，请核对最新资料"; page.load_readers()
+                    editor.close(); status_box.close(); page.success = false
+                    page.feedback = "操作结果未确认，请核对最新资料"
+                    if (result.errorKind === "network")
+                        page.feedback = "网络连接异常，请在网络恢复后刷新读者列表，确认操作是否成功。"
+                    page.load_readers()
                 }
                 return
             }
@@ -173,7 +211,7 @@ Page {
             Layout.fillWidth: true
             Layout.minimumHeight: 42; Layout.preferredHeight: 42; Layout.maximumHeight: 42
             spacing: 8
-            AdminButton { text: "新增读者"; main_button: true; Layout.fillHeight: true; enabled: page.ready && !page.busy; onClicked: page.open_form(null) }
+            AdminButton { text: "新增读者"; Layout.fillHeight: true; enabled: page.ready && !page.busy; onClicked: page.open_form(null) }
             AdminButton { text: "刷新"; Layout.fillHeight: true; enabled: !page.busy; onClicked: page.load_readers() }
             Item { Layout.fillWidth: true }
         }
@@ -290,7 +328,7 @@ Page {
                                 Item { Layout.minimumWidth: reader_table.button_width; Layout.preferredWidth: reader_table.button_width; Layout.maximumWidth: reader_table.button_width; Layout.fillHeight: true
                                     RowLayout { anchors.centerIn: parent; spacing: 6
                                         AdminButton { text: "编辑"; enabled: !page.busy; onClicked: page.open_form(row.modelData) }
-                                        AdminButton { text: row.modelData.is_active ? "停用" : "恢复"; red_button: row.modelData.is_active; enabled: !page.busy; onClicked: page.open_status(row.modelData) }
+                                        AdminButton { text: row.modelData.is_active ? "停用" : "恢复"; enabled: !page.busy; onClicked: page.open_status(row.modelData) }
                                     }
                                 }
                             }
@@ -354,15 +392,63 @@ Page {
                 AdminField { id: name_input; Layout.fillWidth: true; maximumLength: 100 }
                 Label { text: "邮箱" }
                 AdminField { id: email_input; Layout.fillWidth: true }
+                Tips {
+                    Layout.fillWidth: true
+                    message: page.password_reset ? "密码重置成功" : ""
+                    success: true
+                    onDismissed: page.password_reset = false
+                }
                 Label { Layout.fillWidth: true; text: page.form_error; visible: text !== ""; color: "#c45656"; wrapMode: Text.Wrap }
             }
+        }
+        footer: RowLayout {
+            AdminButton {
+                Layout.leftMargin: 12
+                visible: page.editing
+                text: "重置密码"
+                enabled: !page.busy
+                onClicked: {
+                    page.password_reset = false
+                    reset_box.open()
+                }
+            }
+            Item { Layout.fillWidth: true }
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: editor.close() }
+            AdminButton {
+                Layout.margins: 8
+                text: page.saving && page.save_way !== "reset" ? "保存中…" : "保存"
+                enabled: !page.busy
+                onClicked: page.save_reader()
+            }
+        }
+    }
+    AdminDialog {
+        id: reset_box
+        property string error_message: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(460, parent.width - 30)
+        title: "重置读者密码"
+        closePolicy: Popup.NoAutoClose
+        onClosed: {
+            new_password_input.text = ""
+            confirm_password_input.text = ""
+            error_message = ""
+        }
+        contentItem: ColumnLayout {
+            enabled: !page.saving
+            Label { text: "新密码（至少 8 个字符）" }
+            AdminField { id: new_password_input; Layout.fillWidth: true; echoMode: TextInput.Password; maximumLength: 256 }
+            Label { text: "确认密码" }
+            AdminField { id: confirm_password_input; Layout.fillWidth: true; echoMode: TextInput.Password; maximumLength: 256 }
+            Label { Layout.fillWidth: true; text: reset_box.error_message; textFormat: Text.PlainText; visible: text !== ""; color: "#c45656"; wrapMode: Text.Wrap }
         }
         footer: DialogButtonBox {
             alignment: Qt.AlignRight
             padding: 12
             background: Rectangle { color: "transparent" }
-            AdminButton { text: "取消"; enabled: !page.saving; onClicked: editor.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: page.saving ? "保存中…" : "保存"; main_button: true; enabled: !page.busy && (!page.editing || (page.now_reader && (name_input.text.trim() !== page.now_reader.display_name || email_input.text.trim() !== (page.now_reader.email || "")))); onClicked: page.save_reader(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: "取消"; enabled: !page.saving; onClicked: reset_box.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: page.saving ? "重置中…" : "确认重置"; enabled: !page.busy; onClicked: page.reset_password(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
     AdminDialog {
@@ -378,7 +464,7 @@ Page {
             padding: 12
             background: Rectangle { color: "transparent" }
             AdminButton { text: "取消"; enabled: !page.saving; onClicked: status_box.close(); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
-            AdminButton { text: page.saving ? "处理中…" : "确认"; red_button: page.now_reader ? page.now_reader.is_active : false; main_button: true; enabled: !page.busy; onClicked: page.send_save(page.now_reader.is_active ? "DELETE" : "PATCH", page.now_reader.is_active ? null : {is_active:true}); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
+            AdminButton { text: page.saving ? "处理中…" : "确认"; enabled: !page.busy; onClicked: page.send_save(page.now_reader.is_active ? "DELETE" : "PATCH", page.now_reader.is_active ? null : {is_active:true}); DialogButtonBox.buttonRole: DialogButtonBox.ActionRole }
         }
     }
 }

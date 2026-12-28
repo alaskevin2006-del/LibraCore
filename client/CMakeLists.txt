@@ -19,6 +19,7 @@ qt_add_executable(appclient
     network/ApiClient.h
     network/BookService.cpp
     network/BookService.h
+    network/NetworkCacheFactory.h
 )
 
 qt_add_qml_module(appclient

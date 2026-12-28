@@ -44,7 +44,7 @@ Page { // 首页页面
         book_message = "正在查询"
         reader_message = "正在查询"
         loan_message = "正在查询"
-        kind_message = "正在读取分页数据…"
+        kind_message = "正在读取图书数据…"
         loan_chart_message = "正在读取借阅统计…"
         book_rows = []
         kind_rows = []
@@ -277,7 +277,7 @@ Page { // 首页页面
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: kind_chart.show_rows.length === 0
-                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#62736b" }
+                            Label { anchors.centerIn: parent; visible: !page.loading; text: "暂无可展示的统计数据"; color: "#62736b" }
                         }
                         RowLayout {
                             Layout.fillWidth: true
@@ -363,7 +363,7 @@ Page { // 首页页面
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             visible: page.loan_chart_rows.length === 0
-                            Label { anchors.centerIn: parent; text: "暂无可展示的统计数据"; color: "#62736b" }
+                            Label { anchors.centerIn: parent; visible: !page.loading; text: "暂无可展示的统计数据"; color: "#62736b" }
                         }
                         RowLayout {
                             Layout.fillWidth: true

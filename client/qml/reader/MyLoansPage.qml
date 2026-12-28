@@ -10,7 +10,6 @@ Page {
     property string message: ""
     // 请求刷新借阅记录
     signal refreshRequested()
-    property bool previewMode: false
     property string keyword: ""
     property string statusFilter: "全部"
     // 统计正在借阅的图书数量
@@ -35,7 +34,11 @@ Page {
         let matchesStatus = statusFilter === "全部"
             || (statusFilter === "借阅中" && loan.status === "active")
             || (statusFilter === "已归还" && loan.status === "returned")
-        return matchesStatus && String(loan.book_title || "").toLowerCase().includes(keyword.trim().toLowerCase())
+        if (!matchesStatus) return false
+        const book = loan.book || {}
+        const query = keyword.trim().toLowerCase()
+        return [loan.book_title || book.title, book.author, book.isbn].some(
+            value => String(value || "").toLowerCase().includes(query))
     })
     // 格式化借阅日期
     function displayDate(value) {
@@ -51,7 +54,7 @@ Page {
         spacing: 16
         Label { text: root.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
         // 手动刷新借阅记录
-        Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; visible: !root.previewMode; enabled: !root.loading; onClicked: root.refreshRequested() }
+        Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; enabled: !root.loading; onClicked: root.refreshRequested() }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 130
@@ -63,12 +66,6 @@ Page {
                 Label { Layout.alignment: Qt.AlignHCenter; text: "我的借阅"; font.pixelSize: 27; font.family: "SimSun"; font.bold: true; color: "#203f36" }
                 Label { text: "记录每一次与好书的相遇。"; font.pixelSize: 12; color: "#62736b" }
             }
-        }
-        Label {
-            visible: root.previewMode
-            text: "开发预览：以下为演示记录，不代表真实借阅。"
-            color: "#62736b"
-            font.pixelSize: 12
         }
         Rectangle {
             visible: root.overdueCount > 0
@@ -127,7 +124,7 @@ Page {
                         id: searchInput
                         Layout.preferredWidth: Math.min(300, root.width * 0.45)
                         Layout.preferredHeight: 34
-                        placeholderText: "输入书名，寻找下一本好书"
+                        placeholderText: "输入书名、作者或 ISBN"
                         font.pixelSize: 12
                         leftPadding: 12
                         background: Rectangle { radius: 6; color: "#fffefa"; border.color: searchInput.activeFocus ? "#305e4d" : "#dce6da" }
