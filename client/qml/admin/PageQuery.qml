@@ -1,7 +1,6 @@
 import QtQuick
 import LibraCore.Network 1.0
 
-// 自动分页查询，所有页读完并核对条数后，才把整份列表交给页面。
 Item {
     id: query
     visible: false

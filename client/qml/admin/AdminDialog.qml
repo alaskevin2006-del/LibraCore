@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-// 统一弹窗外观，页面可以放自己的表单和按钮。
 Dialog {
     id: control
     modal: true

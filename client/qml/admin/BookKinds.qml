@@ -55,7 +55,6 @@ Item {
         }
     }
 
-    // 等当前结果处理完，再请求下一页，避免影响正在显示的图书列表。
     Timer {
         id: next_ask
         interval: 1

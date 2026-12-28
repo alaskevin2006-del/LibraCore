@@ -7,7 +7,6 @@ import QtQuick.Dialogs
 import LibraCore.Network 1.0
 import client
 
-// 先检查整个文件，管理员确认后再逐条新增书目。
 Page {
     id: page
     signal go_back()
@@ -27,7 +26,6 @@ Page {
     AdminCsvReader { id: reader }
     AdminCsvWriter { id: writer }
 
-    // 引号里的逗号和换行属于当前这列，不能用它们拆开数据。
     function split_csv(text) {
         let records = []
         let record = []
@@ -65,7 +63,6 @@ Page {
         return records
     }
 
-    // 把表头换成新增请求用的字段名，再检查每行内容。
     function check_csv(records) {
         if (records.length === 0) throw new Error("文件为空")
         let header = records[0].map(function(s) {
@@ -183,7 +180,6 @@ Page {
                 page.send_next()
                 return
             }
-            // 回复出错时书目可能已经写入，先停下来让管理员核对。
             let uncertain = result.errorKind === "network" || result.errorKind === "json" || result.status >= 500 || (result.status >= 200 && result.status < 300)
             let detail = "导入失败"
             if (result.code === "DUPLICATE_RESOURCE") detail = "ISBN已存在"
@@ -277,7 +273,6 @@ Page {
             contentHeight: height
             ScrollBar.horizontal: Basic.ScrollBar { policy: ScrollBar.AsNeeded }
 
-            // 简介只在预览里显示。
             readonly property var columns: page.fields.slice(0, 6)
             readonly property var widths: [160 + contentWidth - 1048, 110, 150, 125, 95, 110]
 

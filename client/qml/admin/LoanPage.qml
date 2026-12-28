@@ -27,7 +27,6 @@ Page {
                                   && (keyword === "" || readers_ready)
     property bool loaded: false
     readonly property bool dates_known: loan_rows.every(item => item.status !== "active" || has_date(item))
-    // 同名读者可能有多位，保留每一位匹配者的编号。
     function reader_match(row, term) {
         return (row.display_name || "").toLowerCase().includes(term)
                 || (row.username || "").toLowerCase().includes(term)

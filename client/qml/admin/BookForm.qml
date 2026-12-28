@@ -30,7 +30,6 @@ AdminDialog {
         kind_input.editText = value
     }
 
-    // 分类列表可能在表单打开后才读完，更新选项时保留已输入的内容。
     onCategoriesChanged: if (visible) set_kinds(kind_input.editText)
 
     function open_book(book) {
@@ -59,7 +58,6 @@ AdminDialog {
     function changed_fields(body) {
         const changes = {}
         for (const key of Object.keys(body)) {
-            // 日期框没改过就跳过，避免把没收到的旧日期清空。
             if (key === "published_on" && date_input.text === date_input.old_text)
                 continue
             let before = old_book[key] ?? null
