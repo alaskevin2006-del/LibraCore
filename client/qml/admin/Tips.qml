@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// 默认仅成功消息自动消失。
 Rectangle {
     id: notice
     property string message: ""

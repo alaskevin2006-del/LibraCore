@@ -4,7 +4,6 @@ import QtQuick.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
-// 展示书目资料，把编辑、馆藏等点击交回图书管理页。
 Page {
     id: detail
     property var book: ({})
@@ -41,7 +40,6 @@ Page {
         return "暂无"
     }
     function date_text() {
-        // 接口只给年份时，详情就只显示年份。
         return field_text(book.published_on,
                          field_text(book.published_year, field_text(book.publish_year, "暂无")))
     }
@@ -106,7 +104,6 @@ Page {
                             id: book_cover
                             anchors.fill: parent
                             anchors.margins: 4
-                            // 接口给出 HTTPS 封面地址时才载入图片。
                             source: typeof detail.book.cover_url === "string"
                                     && /^https:\/\//i.test(detail.book.cover_url)
                                     ? detail.book.cover_url : ""

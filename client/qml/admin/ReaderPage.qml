@@ -28,7 +28,6 @@ Page {
         let match = (reader.display_name + " " + reader.username).toLowerCase().indexOf(page.keyword.toLowerCase()) >= 0
         return match && (state_box.currentIndex === 0 || reader.is_active === (state_box.currentIndex === 1))
     })
-    // 只筛选手头的读者名单，搜索时不用再发请求。
     function find_readers(input) {
         if (busy) return
         keyword = input

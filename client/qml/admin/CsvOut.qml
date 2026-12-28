@@ -3,7 +3,6 @@ import QtQuick.Dialogs
 import LibraCore.Network 1.0
 import client
 
-// 从第一页收集书目，全部查完后再保存 CSV。
 Item {
     id: exporter
     visible: false
@@ -18,7 +17,6 @@ Item {
     function fail(message) { busy = false; rows = []; finished("导出失败：" + message, false) }
     function csv_cell(value) {
         let text = value === undefined || value === null ? "" : String(value)
-        // 给可能被当成公式的内容加文字前缀。
         if (/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text)) text = "'" + text
         return '"' + text.replace(/"/g, '""') + '"'
     }

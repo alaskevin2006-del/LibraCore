@@ -12,7 +12,6 @@
 #include <qt_windows.h>
 #endif
 
-// Excel 保存的 CSV 可能是 UTF-8 或 GBK。
 class AdminCsvReader : public QObject
 {
     Q_OBJECT
@@ -39,7 +38,6 @@ public:
         QString content = decoder(bytes);
         if (decoder.hasError()) {
 #ifdef Q_OS_WIN
-            // Windows 的 936 代码页对应简体中文 GBK。
             content.resize(bytes.size());
             int length = MultiByteToWideChar(936, MB_ERR_INVALID_CHARS, bytes.constData(),
                                              bytes.size(), reinterpret_cast<wchar_t *>(content.data()), content.size());
