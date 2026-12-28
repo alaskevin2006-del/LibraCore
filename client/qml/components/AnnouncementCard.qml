@@ -16,6 +16,7 @@ Rectangle {
     property string title: ""
     property string summary: ""
     property string publishTime: ""
+    // 通知首页打开指定公告
     signal announcementRequested(string announcementId)
 
     // Tab 可以选中卡片，回车或空格也能打开。
@@ -30,6 +31,7 @@ Rectangle {
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: card.announcementRequested(card.announcementId) }
 
+    // 排列公告封面和摘要
     RowLayout {
         anchors.fill: parent
         anchors.margins: 10
@@ -60,6 +62,7 @@ Rectangle {
             }
         }
 
+        // 显示标题、摘要和发布时间
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true

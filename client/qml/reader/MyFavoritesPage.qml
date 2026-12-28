@@ -6,16 +6,20 @@ import "../components"
 
 Page {
     id: root
+    // 读取共享收藏列表
     property var favoriteStore: null
     property string keyword: ""
     readonly property var books: favoriteStore ? favoriteStore.books : []
+    // 按关键词筛选收藏
     readonly property var filteredBooks: books.filter(function(book) {
-        let query = keyword.trim().toLowerCase()
-        return String(book.title || "").toLowerCase().includes(query)
+        const query = keyword.trim().toLowerCase()
+        return [book.title || book.bookTitle, book.author, book.isbn].some(
+            value => String(value || "").toLowerCase().includes(query))
     })
 
     // 网格支持垂直滚动，直接展示全部筛选结果。
     ListModel { id: visibleBooks }
+    // 将筛选结果同步到网格模型
     function updateVisibleBooks() {
         visibleBooks.clear()
         for (let book of filteredBooks)
@@ -24,6 +28,7 @@ Page {
                 cover_url: String(book.cover_url || "")
             })
     }
+    // 初始化网格并监听筛选结果变化
     onFilteredBooksChanged: updateVisibleBooks()
     Component.onCompleted: updateVisibleBooks()
 
@@ -34,11 +39,13 @@ Page {
         anchors.fill: parent
         anchors.margins: 0
         spacing: 16
+        // 刷新收藏列表
         Button {
             text: root.favoriteStore && root.favoriteStore.refreshing ? "正在加载…" : "刷新收藏记录"
             enabled: !!root.favoriteStore && !root.favoriteStore.refreshing
             onClicked: root.favoriteStore.refresh()
         }
+        // 显示收藏加载状态
         Label {
             text: root.favoriteStore ? root.favoriteStore.refreshError : ""
             visible: text !== ""
@@ -66,6 +73,7 @@ Page {
                 anchors.fill: parent
                 anchors.margins: 20
                 spacing: 12
+                // 搜索收藏并支持清空关键词
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -73,7 +81,7 @@ Page {
                         id: searchInput
                         Layout.preferredWidth: Math.min(300, root.width * 0.5)
                         Layout.preferredHeight: 34
-                        placeholderText: "输入书名，寻找下一本好书"
+                        placeholderText: "输入书名、作者或 ISBN"
                         font.pixelSize: 12
                         color: "#203f36"
                         placeholderTextColor: "#62736b"
@@ -100,6 +108,7 @@ Page {
                         onClicked: { searchInput.clear(); root.keyword = "" }
                     }
                 }
+                // 统计匹配的收藏数量
                 Label { text: "共 " + root.filteredBooks.length + " 本图书"; color: "#62736b"; font.pixelSize: 12 }
             }
         }
@@ -107,6 +116,7 @@ Page {
             Layout.fillWidth: true
             Label { text: "已收藏图书"; font.pixelSize: 17; color: "#203f36" }
         }
+        // 展示收藏图书，点击后打开详情
         BookGridView {
             id: grid
             Layout.fillWidth: true

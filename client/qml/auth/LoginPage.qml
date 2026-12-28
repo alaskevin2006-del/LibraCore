@@ -6,13 +6,16 @@ import LibraCore.Network 1.0
 Page {
     id: root
     font.family: "Microsoft YaHei"
+    // 记录登录请求和错误提示
     property string requestId: ""
     property string errorMessage: ""
     readonly property bool submitting: requestId !== ""
+    // 通知主窗口登录成功
     signal loginSucceeded(var user, int expiresIn)
 
     background: Rectangle { color: "#f5f8f3" }
 
+    // 校验账号和密码，提交登录请求
     function login() {
         if (submitting) return
         errorMessage = ""
@@ -20,9 +23,11 @@ Page {
             errorMessage = "请输入账号和密码"
             return
         }
+        // 提交登录请求并保存请求编号
         requestId = ApiClient.request("POST", "/api/v1/auth/login", {},
             { username: username.text.trim(), password: password.text }, false)
     }
+    // 接收登录结果，保存令牌并通知主窗口
     Connections {
         target: ApiClient
         function onRequestFinished(id, result) {
@@ -52,14 +57,17 @@ Page {
                 return
             }
             password.clear()
+            // 通知主窗口切换页面
             root.loginSucceeded(data.user, data.expires_in)
         }
     }
+    // 生成输入框图标
     function icon(paths) {
         return "data:image/svg+xml," + encodeURIComponent(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#315846" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + paths + '</svg>')
     }
 
+    // 统一账号和密码输入框的样式
     component LoginField: TextField {
         id: field
         required property string glyph
@@ -75,6 +83,7 @@ Page {
             color: "#fbfcfa"
             border.color: field.activeFocus ? "#305e4d" : "#a8bdae"
             border.width: field.activeFocus ? 2 : 1
+            // 显示登录背景
             Image {
                 x: 14
                 anchors.verticalCenter: parent.verticalCenter
@@ -106,6 +115,7 @@ Page {
                 mipmap: true
             }
         }
+        // 排列登录表单
         ColumnLayout {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: card.width * 0.255
@@ -138,6 +148,7 @@ Page {
                 font.pixelSize: 16
                 font.letterSpacing: 2
             }
+            // 输入账号，回车后切换到密码框
             Label { text: "账号"; color: "#23483e"; font.pixelSize: 16; font.bold: true }
             LoginField {
                 id: username
@@ -147,6 +158,7 @@ Page {
                 selectByMouse: true
                 onAccepted: password.forceActiveFocus()
             }
+            // 输入密码，回车提交登录
             Label { text: "密码"; color: "#23483e"; font.pixelSize: 16; font.bold: true }
             LoginField {
                 id: password
@@ -155,6 +167,7 @@ Page {
                 echoMode: reveal.checked ? TextInput.Normal : TextInput.Password
                 rightPadding: 44
                 onAccepted: root.login()
+                // 切换密码可见性
                 ToolButton {
                     id: reveal
                     anchors.right: parent.right
@@ -171,6 +184,7 @@ Page {
                     icon.height: 20
                 }
             }
+            // 显示登录失败原因
             Label {
                 Layout.fillWidth: true
                 visible: root.errorMessage !== ""
@@ -178,6 +192,7 @@ Page {
                 color: "#ac3434"
                 wrapMode: Text.Wrap
             }
+            // 点击登录并防止重复提交
             Button {
                 id: loginButton
                 Layout.topMargin: 10

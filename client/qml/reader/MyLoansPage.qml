@@ -8,17 +8,20 @@ Page {
     property var loans: []
     property bool loading: false
     property string message: ""
+    // 请求刷新借阅记录
     signal refreshRequested()
-    property bool previewMode: false
     property string keyword: ""
     property string statusFilter: "全部"
+    // 统计正在借阅的图书数量
     readonly property int activeCount: loans.filter(loan => loan.status === "active").length
     property double nowTime: Date.now()
+    // 判断借阅记录是否逾期
     function isOverdue(loan) {
         return loan.status === "active" && typeof loan.due_at === "string"
             && new Date(loan.due_at).getTime() < root.nowTime
     }
     readonly property int overdueCount: loans.filter(loan => root.isOverdue(loan)).length
+    // 定时更新逾期状态
     Timer {
         interval: 60000
         running: root.visible
@@ -26,12 +29,18 @@ Page {
         triggeredOnStart: true
         onTriggered: root.nowTime = Date.now()
     }
+    // 按关键词和借阅状态筛选记录
     readonly property var filteredLoans: loans.filter(function(loan) {
         let matchesStatus = statusFilter === "全部"
             || (statusFilter === "借阅中" && loan.status === "active")
             || (statusFilter === "已归还" && loan.status === "returned")
-        return matchesStatus && String(loan.book_title || "").toLowerCase().includes(keyword.trim().toLowerCase())
+        if (!matchesStatus) return false
+        const book = loan.book || {}
+        const query = keyword.trim().toLowerCase()
+        return [loan.book_title || book.title, book.author, book.isbn].some(
+            value => String(value || "").toLowerCase().includes(query))
     })
+    // 格式化借阅日期
     function displayDate(value) {
         if (!value) return "—"
         let date = new Date(value)
@@ -44,7 +53,8 @@ Page {
         anchors.fill: parent
         spacing: 16
         Label { text: root.message; visible: text !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap }
-        Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; visible: !root.previewMode; enabled: !root.loading; onClicked: root.refreshRequested() }
+        // 手动刷新借阅记录
+        Button { text: root.loading ? "正在加载…" : "刷新借阅记录"; enabled: !root.loading; onClicked: root.refreshRequested() }
         Rectangle {
             Layout.fillWidth: true
             implicitHeight: 130
@@ -56,12 +66,6 @@ Page {
                 Label { Layout.alignment: Qt.AlignHCenter; text: "我的借阅"; font.pixelSize: 27; font.family: "SimSun"; font.bold: true; color: "#203f36" }
                 Label { text: "记录每一次与好书的相遇。"; font.pixelSize: 12; color: "#62736b" }
             }
-        }
-        Label {
-            visible: root.previewMode
-            text: "开发预览：以下为演示记录，不代表真实借阅。"
-            color: "#62736b"
-            font.pixelSize: 12
         }
         Rectangle {
             visible: root.overdueCount > 0
@@ -79,6 +83,7 @@ Page {
                 font.bold: true
             }
         }
+        // 汇总借阅数量和逾期情况
         RowLayout {
             Layout.fillWidth: true
             spacing: 18
@@ -112,13 +117,14 @@ Page {
                 anchors.fill: parent
                 anchors.margins: 20
                 spacing: 16
+                // 搜索并重置借阅关键词
                 RowLayout {
                     spacing: 12
                     TextField {
                         id: searchInput
                         Layout.preferredWidth: Math.min(300, root.width * 0.45)
                         Layout.preferredHeight: 34
-                        placeholderText: "输入书名，寻找下一本好书"
+                        placeholderText: "输入书名、作者或 ISBN"
                         font.pixelSize: 12
                         leftPadding: 12
                         background: Rectangle { radius: 6; color: "#fffefa"; border.color: searchInput.activeFocus ? "#305e4d" : "#dce6da" }
@@ -141,6 +147,7 @@ Page {
                         onClicked: { searchInput.clear(); root.keyword = "" }
                     }
                 }
+                // 切换借阅状态筛选条件
                 RowLayout {
                     spacing: 12
                     Repeater {
@@ -178,6 +185,7 @@ Page {
                         }
                     }
                 }
+                // 逐行显示借阅记录
                 ListView {
                     id: records
                     Layout.fillWidth: true
@@ -211,6 +219,7 @@ Page {
                                     color: loanRow.overdue && (index === 2 || index === 4) ? "#ac3434" : "#536b60"
                                 }
                             }
+                            // 打开该条记录对应的图书详情
                             Button {
                                 width: records.width * 0.144
                                 height: 54
@@ -223,6 +232,7 @@ Page {
                         }
                         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#dce6da" }
                     }
+                    // 提示当前没有匹配的记录
                     Label { anchors.centerIn: parent; visible: records.count === 0; text: "暂无相关借阅记录"; color: "#62736b"; font.pixelSize: 12 }
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                 }

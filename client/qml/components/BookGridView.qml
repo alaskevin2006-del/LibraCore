@@ -41,6 +41,7 @@ Item {
             width: grid.cellWidth
             height: grid.cellHeight
 
+            // 显示单本图书并转发点击事件
             BookCard {
                 anchors.fill: parent
                 // 格子四周各留 10，卡片之间就有 20 的间隔。

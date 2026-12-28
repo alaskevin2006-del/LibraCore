@@ -57,6 +57,7 @@ Item {
             PathLine { x: cardList.width * 1.225; y: cardList.height / 2 }
         }
 
+        // 绘制单张轮播卡片
         delegate: Item {
             id: card
             // PathView 将当前数据对象传给 modelData。
@@ -80,6 +81,7 @@ Item {
             // z 越大越靠前，确保居中卡片盖在两侧卡片上。
             z: emphasis * 2
 
+            // 叠加封面、渐变遮罩和文案
             Item {
                 anchors.fill: parent
                 clip: true

@@ -82,6 +82,7 @@ Page {
                     wrapMode: Text.Wrap
                 }
 
+                // 按网格展示首页公告
                 GridLayout {
                     Layout.fillWidth: true
                     columns: width < 700 ? 1 : 2
@@ -103,6 +104,7 @@ Page {
                             title: modelData.title
                             summary: modelData.summary
                             publishTime: modelData.time
+                            // 根据卡片编号打开对应公告
                             onAnnouncementRequested: function(announcementId) {
                                 // 卡片只报告 ID；它的数据对象中还包含详情所需的正文。
                                 // 同时传出数据，外层就不必依赖首页内部的 Repeater。
